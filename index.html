@@ -79,9 +79,10 @@
       <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 flex-wrap">
         <div class="flex items-center gap-1.5 flex-wrap">
           <button id="tab-overview" onclick="switchTab('overview')" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">1. Executive Overview & GP Matrix</button>
-          <button id="tab-delays" onclick="switchTab('delays')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">2. Sanction-to-Start Delay Tracker</button>
-          <button id="tab-export" onclick="switchTab('export')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">3. Export & WhatsApp Pack</button>
-          <button id="tab-automation" onclick="switchTab('automation')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">4. Official MIS Sources</button>
+          <button id="tab-analytics" onclick="switchTab('analytics')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">2. Analytics Studio</button>
+          <button id="tab-delays" onclick="switchTab('delays')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">3. Delay Tracker</button>
+          <button id="tab-export" onclick="switchTab('export')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">4. Export Pack</button>
+          <button id="tab-automation" onclick="switchTab('automation')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">5. MIS Sources</button>
         </div>
         <div id="adminQuickActions" class="hidden flex items-center gap-3">
           <button onclick="openDailyEntryFromNav()" class="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2">+ Enter Daily GP Data</button>
@@ -196,7 +197,31 @@
       </div>
     </section>
 
-    <!-- TAB 2: SANCTION-TO-START DELAY TRACKER -->
+    <!-- TAB 2: ANALYTICS STUDIO -->
+    <section id="view-analytics" class="hidden space-y-5">
+      <div class="analytics-hero rounded-2xl p-5 sm:p-6 text-white shadow-lg">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-[.22em] text-emerald-200">Decision support layer</div>
+            <h2 class="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight">Analytics Studio</h2>
+            <p class="mt-1 max-w-2xl text-sm text-slate-300">Compare delivery momentum, attendance conversion and blocked pipeline concentration across all 15 Gram Panchayats.</p>
+          </div>
+          <div class="rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-right backdrop-blur-sm"><div class="text-[10px] uppercase tracking-wider text-slate-300">Selected report</div><div id="analyticsDateLabel" class="mt-0.5 text-sm font-bold">—</div></div>
+        </div>
+      </div>
+      <div id="analyticsKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 analytics-card"><div class="analytics-card-head"><div><h3>Delivery momentum</h3><p>Daily PD achieved compared with block target</p></div><span class="chart-badge blue">Trend</span></div><div class="h-[300px]"><canvas id="analyticsMomentumChart"></canvas></div></div>
+        <div class="lg:col-span-5 analytics-card"><div class="analytics-card-head"><div><h3>Attendance conversion</h3><p>NMMS attendance as a share of demand</p></div><span class="chart-badge amber">Rate</span></div><div class="h-[300px]"><canvas id="analyticsAttendanceChart"></canvas></div></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 analytics-card"><div class="analytics-card-head"><div><h3>Blocked pipeline by GP</h3><p>AS/TS and SECURE estimated persondays requiring follow-up</p></div><span class="chart-badge rose">Backlog</span></div><div class="h-[330px]"><canvas id="analyticsBacklogChart"></canvas></div></div>
+        <div class="lg:col-span-5 analytics-card"><div class="analytics-card-head"><div><h3>Pending scheme mix</h3><p>Ageing profile of the recovered scheme register</p></div><span class="chart-badge violet">57 schemes</span></div><div class="h-[330px]"><canvas id="analyticsPipelineChart"></canvas></div></div>
+      </div>
+      <div class="analytics-card"><div class="analytics-card-head"><div><h3>Priority action queue</h3><p>Auto-ranked using delivery gap, attendance and blocked PD</p></div><span class="chart-badge slate">Live ranking</span></div><div id="analyticsPriorityList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div></div>
+    </section>
+
+    <!-- TAB 3: SANCTION-TO-START DELAY TRACKER -->
     <section id="view-delays" class="hidden space-y-5">
       <div id="delayKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
 
@@ -462,10 +487,11 @@
     }
 
     function switchTab(tabName) {
-      ['overview', 'delays', 'export', 'automation'].forEach(t => {
+      ['overview', 'analytics', 'delays', 'export', 'automation'].forEach(t => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
         document.getElementById(`tab-${t}`).classList.toggle('active', t === tabName);
       });
+      if (tabName === 'analytics') renderAnalyticsStudio();
       if (tabName === 'export') {
         renderWhatsAppPack();
       }
@@ -483,6 +509,7 @@
       renderDelayTable();
       renderWhatsAppPack();
       renderAutomationTab();
+      renderAnalyticsStudio();
     }
 
     function renderKpis(rows) {

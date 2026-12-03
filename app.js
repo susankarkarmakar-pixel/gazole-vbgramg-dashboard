@@ -16,6 +16,10 @@
   let currentUser = '';
   let activeRange = { from: ARCHIVE_START_DATE, to: ARCHIVE_START_DATE };
   let ARCHIVE_DATA = null;
+  let analyticsMomentumChartInst = null;
+  let analyticsAttendanceChartInst = null;
+  let analyticsBacklogChartInst = null;
+  let analyticsPipelineChartInst = null;
 
   const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
@@ -192,6 +196,48 @@
     blockTrendChartInst = new Chart(ctx,{ type:'line', data:{labels:dates.map(d => d.slice(0,5)),datasets}, options:{responsive:true,maintainAspectRatio:false,
       plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}} });
     document.getElementById('trendDaysCount').textContent = dates.length;
+  };
+
+  window.renderAnalyticsStudio = function() {
+    if (!APP_DATA || !window.Chart || !document.getElementById('analyticsMomentumChart')) return;
+    const rows = getEnrichedRows(CURRENT_DATE);
+    const sum = key => rows.reduce((total, row) => total + safeNum(row[key]), 0);
+    const totalTarget = sum('dailyTarget'), totalPD = sum('todayAch'), totalDemand = sum('demand'), totalNMMS = sum('nmms');
+    const backlog = rows.map(row => ({ ...row, blockedPD: safeNum(row.astsEstPD) + safeNum(row.secureEstPD) })).sort((a,b) => b.blockedPD - a.blockedPD);
+    const dates = (APP_DATA.dates || []).filter(d => fromDisplayDate(d) >= activeRange.from && fromDisplayDate(d) <= activeRange.to);
+    const destroy = chart => { if (chart) chart.destroy(); };
+    document.getElementById('analyticsDateLabel').textContent = `${CURRENT_DATE} · ${dates.length} snapshots`;
+    const kpis = [
+      ['Target attainment', `${totalTarget ? (totalPD / totalTarget * 100).toFixed(1) : '0.0'}%`, `${fmt(totalPD)} of ${fmt(totalTarget)} PD`, 'blue'],
+      ['Attendance conversion', `${totalDemand ? (totalNMMS / totalDemand * 100).toFixed(1) : '0.0'}%`, `${fmt(totalNMMS)} present of ${fmt(totalDemand)} demand`, 'amber'],
+      ['Blocked persondays', fmt(sum('astsEstPD') + sum('secureEstPD')), `${fmt(sum('astsPending') + sum('securePending'))} works in pipeline`, 'rose'],
+      ['On-track GPs', `${rows.filter(r => r.dailyPct >= 60).length} / ${rows.length}`, 'Achievement at or above 60%', 'green']
+    ];
+    document.getElementById('analyticsKpiGrid').innerHTML = kpis.map(([title,value,sub,color]) => `<div class="analytics-kpi ${color}"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${title}</div><div class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">${value}</div><div class="mt-0.5 text-xs text-slate-500">${sub}</div></div>`).join('');
+
+    const labels = dates.map(d => d.slice(0,5));
+    const dailyPD = dates.map(d => (APP_DATA.byDate[d] || []).reduce((n,r) => n + safeNum(r.todayAch), 0));
+    const dailyTarget = dates.map(() => totalTarget);
+    destroy(analyticsMomentumChartInst);
+    analyticsMomentumChartInst = new Chart(document.getElementById('analyticsMomentumChart'), { type:'line', data:{labels, datasets:[
+      {label:'PD achieved',data:dailyPD,borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.35,borderWidth:3},
+      {label:'Block target',data:dailyTarget,borderColor:'#94a3b8',borderDash:[6,5],pointRadius:0,borderWidth:2}
+    ]}, options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#eef2f7'}},x:{grid:{display:false}}}} });
+
+    const attendanceRate = dates.map(d => { const rr=APP_DATA.byDate[d]||[], demand=rr.reduce((n,r)=>n+safeNum(r.demand),0), nmms=rr.reduce((n,r)=>n+safeNum(r.nmms),0); return demand ? +(nmms/demand*100).toFixed(1) : 0; });
+    destroy(analyticsAttendanceChartInst);
+    analyticsAttendanceChartInst = new Chart(document.getElementById('analyticsAttendanceChart'), { type:'bar', data:{labels, datasets:[{label:'Attendance rate',data:attendanceRate,backgroundColor:attendanceRate.map(v=>v>=60?'#10b981':v>=30?'#f59e0b':'#f43f5e'),borderRadius:7,barThickness:18}]}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.raw}%`}}},scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>`${v}%`},grid:{color:'#eef2f7'}},x:{grid:{display:false}}}} });
+
+    destroy(analyticsBacklogChartInst);
+    analyticsBacklogChartInst = new Chart(document.getElementById('analyticsBacklogChart'), { type:'bar', data:{labels:backlog.map(r=>r.gp),datasets:[{label:'AS/TS blocked PD',data:backlog.map(r=>safeNum(r.astsEstPD)),backgroundColor:'#fb7185',borderRadius:5},{label:'SECURE pipeline PD',data:backlog.map(r=>safeNum(r.secureEstPD)),backgroundColor:'#fbbf24',borderRadius:5}]}, options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{x:{beginAtZero:true,grid:{color:'#eef2f7'}},y:{stacked:true,grid:{display:false},ticks:{font:{size:10,weight:'600'}}}}} });
+
+    const schemes = PENDING_SCHEMES?.schemes || [];
+    const buckets = [schemes.filter(s=>safeNum(s.daysPending)>15).length, schemes.filter(s=>safeNum(s.daysPending)>=8 && safeNum(s.daysPending)<=15).length, schemes.filter(s=>safeNum(s.daysPending)<8).length];
+    destroy(analyticsPipelineChartInst);
+    analyticsPipelineChartInst = new Chart(document.getElementById('analyticsPipelineChart'), { type:'doughnut', data:{labels:['Critical · 16+ days','Warning · 8–15 days','Fresh · 0–7 days'],datasets:[{data:buckets,backgroundColor:['#f43f5e','#f59e0b','#10b981'],borderWidth:0,hoverOffset:8}]}, options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{padding:16,usePointStyle:true,font:{size:11,weight:'600'}}},tooltip:{callbacks:{label:c=>` ${c.label}: ${c.raw} schemes`}}}} });
+
+    const priority = rows.map(row => ({...row, score:(100-Math.min(row.dailyPct,100)) + Math.min(row.blockedPD / 500, 40) + (row.demand && row.nmms/row.demand < .4 ? 20 : 0)})).sort((a,b)=>b.score-a.score).slice(0,6);
+    document.getElementById('analyticsPriorityList').innerHTML = priority.map((r,i) => `<button onclick="openDrawer('${esc(r.gp)}')" class="priority-item"><span class="priority-rank">${i+1}</span><span class="min-w-0 flex-1 text-left"><strong>${esc(r.gp)}</strong><small>${r.dailyPct}% delivery · ${r.nmmsPct}% attendance</small></span><span class="text-right"><strong>${fmt(r.blockedPD)}</strong><small>blocked PD</small></span></button>`).join('');
   };
 
   window.renderOverviewTable = function() {
