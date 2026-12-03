@@ -80,9 +80,14 @@
     if (dateControls) {
       const today = todayISO();
       const end = today < ARCHIVE_START_DATE ? ARCHIVE_START_DATE : today;
-      dateControls.innerHTML = `<label class="text-[10px] text-slate-300 font-semibold">From <input id="rangeStart" type="date" min="${ARCHIVE_START_DATE}" max="${end}" value="${ARCHIVE_START_DATE}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
+      dateControls.innerHTML = `<span class="range-caption">REPORT WINDOW</span><label class="text-[10px] text-slate-300 font-semibold">From <input id="rangeStart" type="date" min="${ARCHIVE_START_DATE}" max="${end}" value="${ARCHIVE_START_DATE}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
         <label class="text-[10px] text-slate-300 font-semibold">To <input id="rangeEnd" type="date" min="${ARCHIVE_START_DATE}" max="${end}" value="${end}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
-        <button id="applyRange" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold">Apply range</button>`;
+        <div class="range-presets"><button type="button" data-range-preset="latest">Latest</button><button type="button" data-range-preset="7">7 reports</button><button type="button" data-range-preset="all">All</button></div><button id="applyRange" class="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">Apply range</button>`;
+      dateControls.querySelectorAll('[data-range-preset]').forEach(button => button.addEventListener('click', () => {
+        const preset = button.dataset.rangePreset; const dates = (ARCHIVE_DATA?.report?.dates || []).map(fromDisplayDate).sort();
+        const latest = dates.length ? dates[dates.length - 1] : end; const from = preset === 'all' ? ARCHIVE_START_DATE : preset === '7' ? (dates[Math.max(0, dates.length - 7)] || ARCHIVE_START_DATE) : latest;
+        document.getElementById('rangeStart').value = from; document.getElementById('rangeEnd').value = latest; loadRange().catch(error => showToast(error.message));
+      }));
     }
     const loginModal = document.createElement('div');
     loginModal.id = 'loginModal';
@@ -197,12 +202,14 @@
     const total = key => rows.reduce((sum,r) => sum + safeNum(r[key]),0);
     const achieved = total('todayAch'), target = total('dailyTarget'), pct = target ? (achieved / target * 100).toFixed(1) : '0.0';
     const demand = total('demand'), nmms = total('nmms');
+    const dateKeys = (APP_DATA?.dates || []).filter(d => fromDisplayDate(d) < fromDisplayDate(CURRENT_DATE)); const previous = dateKeys.length ? window.getEnrichedRows(dateKeys[dateKeys.length - 1]) : [];
+    const prevTotal = key => previous.reduce((sum,r) => sum + safeNum(r[key]),0); const delta = (current, old) => old ? `${current >= old ? '+' : ''}${((current-old)/old*100).toFixed(1)}% vs previous` : 'Baseline report';
     const cards = [
-      { title:'Daily PD Achieved', val:fmt(achieved), sub:`${pct}% of ${fmt(target)} daily target`, accent:'border-l-emerald-600' },
-      { title:'Cumulative PD', val:fmt(total('pdAchieved')), sub:`Report date ${CURRENT_DATE}`, accent:'border-l-blue-600' },
-      { title:'NMMS Attendance', val:`${demand ? (nmms/demand*100).toFixed(1) : '0.0'}%`, sub:`${fmt(nmms)} present / ${fmt(demand)} demand`, accent:'border-l-indigo-600' },
-      { title:'AS/TS Pending', val:`${fmt(total('astsPending'))} works`, sub:`${fmt(total('astsEstPD'))} estimated PD`, accent:'border-l-rose-600' },
-      { title:'Under SECURE', val:`${fmt(total('securePending'))} works`, sub:`${fmt(total('secureEstPD'))} estimated PD`, accent:'border-l-amber-500' }
+      { title:'Daily PD Achieved', val:fmt(achieved), sub:`${pct}% of ${fmt(target)} target · ${delta(achieved,prevTotal('todayAch'))}`, accent:'border-l-emerald-600' },
+      { title:'Cumulative PD', val:fmt(total('pdAchieved')), sub:`Report ${CURRENT_DATE} · ${delta(total('pdAchieved'),prevTotal('pdAchieved'))}`, accent:'border-l-blue-600' },
+      { title:'NMMS Attendance', val:`${demand ? (nmms/demand*100).toFixed(1) : '0.0'}%`, sub:`${fmt(nmms)} / ${fmt(demand)} demand · ${delta(nmms,prevTotal('nmms'))}`, accent:'border-l-indigo-600' },
+      { title:'AS/TS Pending', val:`${fmt(total('astsPending'))} works`, sub:`${fmt(total('astsEstPD'))} PD · ${delta(total('astsPending'),prevTotal('astsPending'))}`, accent:'border-l-rose-600' },
+      { title:'Under SECURE', val:`${fmt(total('securePending'))} works`, sub:`${fmt(total('secureEstPD'))} PD · ${delta(total('securePending'),prevTotal('securePending'))}`, accent:'border-l-amber-500' }
     ];
     document.getElementById('kpiGrid').innerHTML = cards.map(c => `<div class="bg-white rounded-xl border border-slate-200 border-l-4 ${c.accent} p-4 shadow-sm print-card motion-card"><div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${c.title}</div><div class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">${c.val}</div><div class="mt-0.5 text-xs text-slate-500 tabular-nums">${c.sub}</div></div>`).join('');
   };
