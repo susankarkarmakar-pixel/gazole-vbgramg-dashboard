@@ -1,0 +1,324 @@
+/* Gazole VB-G RAM G daily dashboard client. Secrets and authoritative data live server-side. */
+(() => {
+  'use strict';
+  const START_DATE = '2026-12-05';
+  const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
+  const FIELDS = [
+    ['todayAch','PD today'], ['pdAchieved','Cumulative PD'], ['pdPBA','PD from PBA'],
+    ['pbaRunning','PBA running'], ['demand','PD demand'], ['nmms','NMMS attendance'],
+    ['astsPending','AS/TS pending'], ['astsEstPD','AS/TS estimated PD'],
+    ['securePending','SECURE pending'], ['secureEstPD','SECURE estimated PD'],
+    ['saapCount','Sent for SAAP'], ['saapEstPD','SAAP estimated PD']
+  ];
+  let targets = Object.fromEntries(GP_NAMES.map(gp => [gp, 500]));
+  let loggedIn = false;
+  let currentUser = '';
+  let activeRange = { from: START_DATE, to: START_DATE };
+
+  const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
+  const fromDisplayDate = value => { const [d,m,y] = String(value).split('.'); return `${y}-${m}-${d}`; };
+  const safeNum = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0; };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const api = async (path, options = {}) => {
+    const response = await fetch(`/api/${path}`, { credentials: 'same-origin', cache: 'no-store', ...options,
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+    return payload;
+  };
+  const emptyRow = gp => ({ gp, pdAchieved:0, pdPBA:0, schemesNonPBA:0, pbaRunning:0, demand:0, nmms:0, projPD:0,
+    todayAch:0, pbaApproved:0, pbaOngoing:0, allOngoing:0, earthOngoing:0, earthEstPD:0, astsPending:0,
+    astsEstPD:0, securePending:0, secureEstPD:0, saapCount:0, saapEstPD:0 });
+
+  function ensureStylesAndControls() {
+    const actions = document.getElementById('authActions');
+    if (actions) actions.innerHTML = `<span id="sessionBadge" class="text-[11px] text-emerald-200 font-semibold hidden"></span>
+      <button id="loginButton" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Sign in</button>
+      <button id="dailyEntryButton" class="hidden px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Enter Daily Data</button>
+      <button id="targetButton" class="hidden px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">GP Targets</button>
+      <button id="pinButton" class="hidden px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Change PIN</button>
+      <button id="logoutButton" class="hidden px-3 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold">Sign out</button>`;
+    const legacyQuick = document.querySelector('button[onclick="openOfflineModal()"]');
+    if (legacyQuick) legacyQuick.textContent = 'SECURE / SAAP details';
+    const dateControls = document.getElementById('rangeControls');
+    if (dateControls) {
+      const today = todayISO();
+      const end = today < START_DATE ? START_DATE : today;
+      dateControls.innerHTML = `<label class="text-[10px] text-slate-300 font-semibold">From <input id="rangeStart" type="date" min="${START_DATE}" value="${START_DATE}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
+        <label class="text-[10px] text-slate-300 font-semibold">To <input id="rangeEnd" type="date" min="${START_DATE}" value="${end}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
+        <button id="applyRange" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold">Apply range</button>`;
+    }
+    const overlay = document.createElement('div');
+    overlay.id = 'authGate';
+    overlay.className = 'fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/95 p-4';
+    overlay.innerHTML = `<form id="loginForm" class="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl">
+      <div class="text-xs font-extrabold uppercase tracking-widest text-emerald-700">Gazole BDO Command Center</div>
+      <h2 class="mt-2 text-2xl font-extrabold text-slate-900">Official sign in</h2>
+      <p class="mt-2 text-sm text-slate-600">Authorized login required to view reports and update daily data.</p>
+      <label class="mt-5 block text-xs font-bold text-slate-700">Username<input id="loginUser" autocomplete="username" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" value="BDO.Gazole.Maldah"></label>
+      <label class="mt-3 block text-xs font-bold text-slate-700">6-digit PIN<input id="loginPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="Enter PIN"></label>
+      <p id="loginError" class="hidden mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"></p>
+      <button class="mt-4 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800">Sign in securely</button>
+      <p class="mt-4 text-[11px] text-slate-500">Use only on the official HTTPS dashboard. Do not share your PIN.</p>
+    </form>`;
+    document.body.appendChild(overlay);
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="dailyEntryModal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-slate-950/60 p-3 no-print"><div class="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div class="flex items-center justify-between bg-slate-900 px-5 py-4 text-white"><div><h2 class="font-extrabold">Daily GP Report Entry</h2><p class="text-xs text-slate-300">Enter official SECURE/portal figures for all Gram Panchayats</p></div><button data-close="dailyEntryModal" class="rounded bg-slate-700 px-3 py-1.5">Close</button></div>
+        <div class="flex flex-wrap items-end gap-3 border-b p-4"><label class="text-xs font-bold">Report date<input id="entryDate" type="date" min="${START_DATE}" max="${todayISO()}" class="mt-1 block rounded border px-2 py-1.5"></label><button id="templateDownload" class="rounded bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800">Download Excel template</button><label class="rounded bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">Import Excel / CSV<input id="excelFile" type="file" accept=".xlsx,.xls,.csv" class="ml-2 max-w-52 text-[11px]"></label><span id="importMessage" class="text-xs text-slate-600"></span></div>
+        <div class="flex-1 overflow-auto"><table class="w-full min-w-[1300px] border-collapse text-xs"><thead id="entryHead" class="sticky top-0 bg-slate-100 text-left text-slate-700"></thead><tbody id="entryBody" class="divide-y"></tbody></table></div>
+        <div class="flex justify-between border-t bg-slate-50 p-4"><span class="text-[11px] text-slate-500">Data is saved to the authenticated server, not GitHub.</span><button id="saveDaily" class="rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">Save daily report</button></div>
+      </div></div>
+      <div id="targetModal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-slate-950/60 p-4 no-print"><div class="w-full max-w-xl rounded-2xl bg-white shadow-2xl"><div class="flex justify-between bg-slate-900 p-4 text-white"><h2 class="font-extrabold">Daily PD target by GP</h2><button data-close="targetModal">Close</button></div><p class="p-4 pb-0 text-xs text-slate-600">Initial target is 500 PD per GP per day. Change individual GP targets below.</p><div id="targetBody" class="grid max-h-[55vh] grid-cols-1 gap-2 overflow-auto p-4 sm:grid-cols-2"></div><div class="flex justify-end border-t p-4"><button id="saveTargets" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white">Save targets</button></div></div></div>
+      <div id="pinModal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-slate-950/60 p-4 no-print"><form id="pinForm" class="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"><div class="mb-4 flex justify-between"><h2 class="font-extrabold">Change sign-in PIN</h2><button type="button" data-close="pinModal">Close</button></div><label class="mb-3 block text-xs font-bold">Current PIN<input id="oldPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required class="mt-1 w-full rounded border p-2"></label><label class="mb-3 block text-xs font-bold">New PIN (6 digits)<input id="newPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required class="mt-1 w-full rounded border p-2"></label><label class="block text-xs font-bold">Confirm new PIN<input id="confirmPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required class="mt-1 w-full rounded border p-2"></label><p id="pinError" class="hidden mt-3 text-xs text-rose-700"></p><button class="mt-4 w-full rounded bg-slate-900 p-2.5 text-xs font-bold text-white">Update PIN</button></form></div>`);
+  }
+
+  async function setAuthenticated(user) {
+    loggedIn = true; currentUser = user || 'BDO.Gazole.Maldah';
+    document.getElementById('authGate').classList.add('hidden');
+    document.getElementById('loginButton').classList.add('hidden');
+    ['dailyEntryButton','targetButton','pinButton','logoutButton'].forEach(id => document.getElementById(id).classList.remove('hidden'));
+    const badge = document.getElementById('sessionBadge'); badge.textContent = `Signed in: ${currentUser}`; badge.classList.remove('hidden');
+    try { await loadRange(); }
+    catch (error) {
+      loggedIn = false;
+      document.getElementById('authGate').classList.remove('hidden');
+      const message = document.getElementById('loginError'); message.textContent = error.message; message.classList.remove('hidden');
+      throw error;
+    }
+  }
+
+  async function loadRange() {
+    const start = document.getElementById('rangeStart')?.value || START_DATE;
+    const end = document.getElementById('rangeEnd')?.value || (todayISO() < START_DATE ? START_DATE : todayISO());
+    if (start < START_DATE || start > end) throw new Error('Select a valid date range beginning 05 Dec 2026.');
+    activeRange = { from: start, to: end };
+    const result = await api(`reports?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`);
+    targets = { ...Object.fromEntries(GP_NAMES.map(gp => [gp,500])), ...(result.targets || {}) };
+    const dates = (result.dates || []).filter(d => d >= start && d <= end).sort();
+    const byDate = {};
+    for (const iso of dates) {
+      const display = toDisplayDate(iso);
+      const incoming = result.byDate?.[iso] || [];
+      const map = Object.fromEntries(incoming.map(row => [row.gp, row]));
+      byDate[display] = GP_NAMES.map(gp => ({ ...emptyRow(gp), ...(map[gp] || {}) }));
+    }
+    let selected = dates.length ? dates[dates.length - 1] : end;
+    if (!byDate[toDisplayDate(selected)]) byDate[toDisplayDate(selected)] = GP_NAMES.map(emptyRow);
+    CURRENT_DATE = toDisplayDate(selected);
+    APP_DATA = { meta: { blockName:'GAZOLE DEVELOPMENT BLOCK', districtName:'MALDA', schemeName:'VB-G RAM G', lastSyncedAt:result.updatedAt || new Date().toISOString() },
+      gpMaster: GP_NAMES.map(gp => ({ gp, dailyTarget:safeNum(targets[gp]), target7d:safeNum(targets[gp]), target15d:safeNum(targets[gp]), pdBase:0 })),
+      dates: dates.map(toDisplayDate), byDate, syncLog: [], anomalies: [] };
+    if (!APP_DATA.dates.length) APP_DATA.dates = [CURRENT_DATE];
+    let notice=document.getElementById('emptyReportNotice');
+    if(!notice){notice=document.createElement('div');notice.id='emptyReportNotice';notice.className='mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900';document.querySelector('main')?.prepend(notice);}
+    const displayedISO=fromDisplayDate(CURRENT_DATE);
+    if(!dates.length){notice.textContent='No daily report has been saved in this range yet. The figures shown are blank placeholders, not portal values.';notice.classList.remove('hidden');}
+    else if(displayedISO<end){notice.textContent=`No report exists for the selected end date ${toDisplayDate(end)}. Showing the latest saved report: ${CURRENT_DATE}.`;notice.classList.remove('hidden');}
+    else notice.classList.add('hidden');
+    PORTAL_SOURCES = { sources: [] }; PENDING_SCHEMES = [];
+    const status = document.getElementById('syncStatusBadge');
+    status.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Protected server data · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
+    const gpSel = document.getElementById('delayGpFilter');
+    if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
+    renderAll();
+  }
+
+  window.getEnrichedRows = function(dateKey) {
+    const source = APP_DATA?.byDate?.[dateKey] || GP_NAMES.map(emptyRow);
+    const master = Object.fromEntries(GP_NAMES.map(gp => [gp, safeNum(targets[gp] ?? 500)]));
+    return GP_NAMES.map(gp => {
+      const row = { ...emptyRow(gp), ...(source.find(r => r.gp === gp) || {}) };
+      const dailyTarget = master[gp];
+      const dailyPct = dailyTarget ? +(row.todayAch / dailyTarget * 100).toFixed(1) : 0;
+      const nmmsPct = row.demand ? +(row.nmms / row.demand * 100).toFixed(1) : 0;
+      const anomalies = [];
+      if (row.demand > 0 && row.nmms > row.demand) anomalies.push('NMMS > Demand');
+      if (row.pbaApproved > 0 && row.pbaOngoing > row.pbaApproved) anomalies.push('PBA Ongoing > Approved');
+      if (row.pbaRunning === 0) anomalies.push('Zero PBA');
+      return { ...row, dailyTarget, target7d:dailyTarget, target15d:dailyTarget, dailyPct, pct7d:dailyPct, nmmsPct,
+        pdNonPBA:row.pdAchieved - row.pdPBA, pdImprovement:row.pdAchieved, anomalies };
+    });
+  };
+
+  window.renderKpis = function(rows) {
+    const total = key => rows.reduce((sum,r) => sum + safeNum(r[key]),0);
+    const achieved = total('todayAch'), target = total('dailyTarget'), pct = target ? (achieved / target * 100).toFixed(1) : '0.0';
+    const demand = total('demand'), nmms = total('nmms');
+    const cards = [
+      { title:'Daily PD Achieved', val:fmt(achieved), sub:`${pct}% of ${fmt(target)} daily target`, accent:'border-l-emerald-600' },
+      { title:'Cumulative PD', val:fmt(total('pdAchieved')), sub:`Report date ${CURRENT_DATE}`, accent:'border-l-blue-600' },
+      { title:'NMMS Attendance', val:`${demand ? (nmms/demand*100).toFixed(1) : '0.0'}%`, sub:`${fmt(nmms)} present / ${fmt(demand)} demand`, accent:'border-l-indigo-600' },
+      { title:'AS/TS Pending', val:`${fmt(total('astsPending'))} works`, sub:`${fmt(total('astsEstPD'))} estimated PD`, accent:'border-l-rose-600' },
+      { title:'Under SECURE', val:`${fmt(total('securePending'))} works`, sub:`${fmt(total('secureEstPD'))} estimated PD`, accent:'border-l-amber-500' }
+    ];
+    document.getElementById('kpiGrid').innerHTML = cards.map(c => `<div class="bg-white rounded-xl border border-slate-200 border-l-4 ${c.accent} p-4 shadow-sm print-card"><div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${c.title}</div><div class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">${c.val}</div><div class="mt-0.5 text-xs text-slate-500 tabular-nums">${c.sub}</div></div>`).join('');
+  };
+
+  window.renderBlockTrendChart = function() {
+    const dates = (APP_DATA.dates || []).filter(d => fromDisplayDate(d) >= activeRange.from && fromDisplayDate(d) <= activeRange.to);
+    const ctx = document.getElementById('blockTrendChart').getContext('2d');
+    if (blockTrendChartInst) blockTrendChartInst.destroy();
+    const dailyPD = dates.map(d => (APP_DATA.byDate[d] || []).reduce((sum,r) => sum + safeNum(r.todayAch),0));
+    const nmms = dates.map(d => (APP_DATA.byDate[d] || []).reduce((sum,r) => sum + safeNum(r.nmms),0));
+    const demand = dates.map(d => (APP_DATA.byDate[d] || []).reduce((sum,r) => sum + safeNum(r.demand),0));
+    const datasets = TREND_MODE === 'pd' ? [{ label:'Daily PD achieved', data:dailyPD, borderColor:'#0f172a', backgroundColor:'rgba(15,23,42,.08)', fill:true, tension:.3, borderWidth:2.5 }] : [
+      { label:'Demand generated', data:demand, borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,.08)', fill:true, tension:.3, borderWidth:2.5 },
+      { label:'NMMS attendance', data:nmms, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.12)', fill:true, tension:.3, borderWidth:2.5 }];
+    blockTrendChartInst = new Chart(ctx,{ type:'line', data:{labels:dates.map(d => d.slice(0,5)),datasets}, options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}} });
+    document.getElementById('trendDaysCount').textContent = dates.length;
+  };
+
+  window.renderOverviewTable = function() {
+    const q = (document.getElementById('gpSearch').value || '').trim().toUpperCase();
+    const filter = document.getElementById('statusFilter').value;
+    let rows = getEnrichedRows(CURRENT_DATE).filter(r => !q || r.gp.includes(q));
+    if (filter === 'red') rows = rows.filter(r => r.dailyPct < 30);
+    else if (filter === 'amber') rows = rows.filter(r => r.dailyPct >= 30 && r.dailyPct < 60);
+    else if (filter === 'green') rows = rows.filter(r => r.dailyPct >= 60);
+    else if (filter === 'zeropba') rows = rows.filter(r => r.pbaRunning === 0);
+    else if (filter === 'anomaly') rows = rows.filter(r => r.anomalies.length > 0);
+    rows.sort((a,b) => { const av=a[CURRENT_SORT.key],bv=b[CURRENT_SORT.key]; const cmp=typeof av==='string'?av.localeCompare(bv):av-bv; return CURRENT_SORT.dir==='asc'?cmp:-cmp; });
+    document.getElementById('gpTableBody').innerHTML = rows.map(r => {
+      const st=getStatusColor(r.dailyPct); const badges=r.anomalies.map(a=>`<span class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">${esc(a)}</span>`).join('');
+      return `<tr onclick="openDrawer('${r.gp}')" class="cursor-pointer transition hover:bg-slate-50"><td class="px-3 py-2.5 font-bold text-slate-900">${r.gp}${badges}</td><td class="px-3 py-2.5 text-right text-slate-600">${fmt(r.dailyTarget)}</td><td class="px-3 py-2.5 text-right font-bold text-slate-900">${fmt(r.todayAch)}</td><td class="px-3 py-2.5 text-right"><span class="rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${st.bg}">${r.dailyPct}%</span></td><td class="px-3 py-2.5 text-right text-slate-700">${fmt(r.pdAchieved)}</td><td class="px-3 py-2.5 text-right font-semibold ${r.pbaRunning===0?'text-rose-600':'text-slate-700'}">${fmt(r.pbaRunning)}</td><td class="px-3 py-2.5 text-right">${fmt(r.nmms)} / ${fmt(r.demand)} <span class="text-[10px] text-slate-500">(${r.nmmsPct}%)</span></td><td class="px-3 py-2.5 text-right">${fmt(r.astsPending)} <span class="text-[10px] text-slate-500">(${fmt(r.astsEstPD)})</span></td><td class="px-3 py-2.5 text-right">${fmt(r.securePending)}</td><td class="px-3 py-2.5 text-center no-print"><span class="rounded bg-slate-100 px-2 py-1 text-[11px] font-bold">Inspect →</span></td></tr>`;
+    }).join('');
+    const all=getEnrichedRows(CURRENT_DATE), total=k=>all.reduce((s,r)=>s+safeNum(r[k]),0);
+    const ach=total('todayAch'), target=total('dailyTarget'), dem=total('demand'), nm=total('nmms');
+    document.getElementById('gpTableFoot').innerHTML=`<tr><td class="px-3 py-3">BLOCK TOTAL (${GP_NAMES.length} GPs)</td><td class="px-3 py-3 text-right">${fmt(target)}</td><td class="px-3 py-3 text-right">${fmt(ach)}</td><td class="px-3 py-3 text-right text-emerald-300">${target?(ach/target*100).toFixed(1):'0.0'}%</td><td class="px-3 py-3 text-right">${fmt(total('pdAchieved'))}</td><td class="px-3 py-3 text-right">${fmt(total('pbaRunning'))}</td><td class="px-3 py-3 text-right">${fmt(nm)} / ${fmt(dem)} (${dem?(nm/dem*100).toFixed(1):'0.0'}%)</td><td class="px-3 py-3 text-right">${fmt(total('astsPending'))} (${fmt(total('astsEstPD'))})</td><td class="px-3 py-3 text-right">${fmt(total('securePending'))}</td><td></td></tr>`;
+  };
+
+  window.exportExcelReport = function() {
+    const wb=XLSX.utils.book_new(), rangeRows=[];
+    const dates=(APP_DATA.dates||[]).filter(d=>fromDisplayDate(d)>=activeRange.from&&fromDisplayDate(d)<=activeRange.to);
+    for (const date of dates) for (const r of getEnrichedRows(date)) rangeRows.push({Date:date,'Gram Panchayat':r.gp,'Daily PD Target':r.dailyTarget,'PD Achieved Today':r.todayAch,'Daily Achievement %':`${r.dailyPct}%`,'Cumulative PD':r.pdAchieved,'NMMS':r.nmms,'Demand':r.demand,'PBA Running':r.pbaRunning,'AS/TS Pending':r.astsPending,'AS/TS Est. PD':r.astsEstPD,'Under SECURE':r.securePending,'SECURE Est. PD':r.secureEstPD,'Sent for SAAP':r.saapCount,'SAAP Est. PD':r.saapEstPD});
+    const selected=getEnrichedRows(CURRENT_DATE).map((r,i)=>({Sl:i+1,'Gram Panchayat':r.gp,'Daily PD Target':r.dailyTarget,'PD Achieved Today':r.todayAch,'Daily Achievement %':`${r.dailyPct}%`,'Cumulative PD':r.pdAchieved,'NMMS':r.nmms,'Demand':r.demand,'PBA Running':r.pbaRunning,'AS/TS Pending':r.astsPending,'AS/TS Est. PD':r.astsEstPD,'Under SECURE':r.securePending,'SECURE Est. PD':r.secureEstPD,'Sent for SAAP':r.saapCount,'SAAP Est. PD':r.saapEstPD}));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(selected),'Selected Day');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rangeRows),'Daily Range');
+    XLSX.writeFile(wb,`Gazole_Daily_Report_${activeRange.from}_to_${activeRange.to}.xlsx`);
+    showToast('Daily date-range Excel report exported.');
+  };
+
+  window.renderWhatsAppPack = function() {
+    const rows=getEnrichedRows(CURRENT_DATE), sum=key=>rows.reduce((n,r)=>n+safeNum(r[key]),0);
+    const achieved=sum('todayAch'), target=sum('dailyTarget'), demand=sum('demand'), nmms=sum('nmms');
+    const sorted=rows.slice().sort((a,b)=>b.dailyPct-a.dailyPct), top=sorted.slice(0,3), bottom=sorted.slice(-3).reverse();
+    const text=`*GAZOLE DEVELOPMENT BLOCK — VB-G RAM G DAILY BRIEF*\nDate: *${CURRENT_DATE}*\n\n*BLOCK SNAPSHOT*\n• Daily PD achieved: *${fmt(achieved)} / ${fmt(target)} (${target?(achieved/target*100).toFixed(1):'0.0'}%)*\n• Cumulative PD: *${fmt(sum('pdAchieved'))}*\n• NMMS attendance: *${fmt(nmms)} / ${fmt(demand)} (${demand?(nmms/demand*100).toFixed(1):'0.0'}%)*\n• AS/TS pending: *${fmt(sum('astsPending'))} works (${fmt(sum('astsEstPD'))} estimated PD)*\n• Under SECURE: *${fmt(sum('securePending'))} works*\n\n*TOP DAILY TARGET ACHIEVEMENT*\n${top.map((r,i)=>`${i+1}. ${r.gp} — *${r.dailyPct}%* (${fmt(r.todayAch)} / ${fmt(r.dailyTarget)} PD)`).join('\n')}\n\n*LOWEST DAILY TARGET ACHIEVEMENT*\n${bottom.map((r,i)=>`${i+1}. ${r.gp} — *${r.dailyPct}%* (${fmt(r.todayAch)} / ${fmt(r.dailyTarget)} PD)`).join('\n')}\n\n— *BDO Office, Gazole*`;
+    document.getElementById('waBriefText').value=text;
+    const canvas=document.getElementById('waCanvas'),ctx=canvas.getContext('2d');
+    ctx.fillStyle='#0f172a';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#059669';ctx.fillRect(0,0,canvas.width,14);
+    ctx.fillStyle='#fff';ctx.font='bold 46px Inter, sans-serif';ctx.fillText('GAZOLE BDO DAILY REPORT',60,110);
+    ctx.font='30px Inter, sans-serif';ctx.fillStyle='#cbd5e1';ctx.fillText(`Report date: ${CURRENT_DATE}`,60,165);
+    ctx.fillStyle='#10b981';ctx.font='bold 64px Inter, sans-serif';ctx.fillText(`${fmt(achieved)} / ${fmt(target)} PD`,60,280);
+    ctx.fillStyle='#fff';ctx.font='bold 34px Inter, sans-serif';ctx.fillText(`Daily target achievement: ${target?(achieved/target*100).toFixed(1):'0.0'}%`,60,340);
+    ctx.fillStyle='#cbd5e1';ctx.font='28px Inter, sans-serif';ctx.fillText(`Cumulative PD: ${fmt(sum('pdAchieved'))}`,60,410);
+    ctx.fillText(`NMMS: ${fmt(nmms)} / ${fmt(demand)}`,60,460);
+    ctx.fillText(`AS/TS pending: ${fmt(sum('astsPending'))} · SECURE: ${fmt(sum('securePending'))}`,60,510);
+    ctx.fillStyle='#fff';ctx.font='bold 32px Inter, sans-serif';ctx.fillText('GP DAILY ACHIEVEMENT',60,600);
+    ctx.font='26px Inter, sans-serif';let y=655;
+    for(const r of rows){ctx.fillStyle=r.dailyPct<30?'#fda4af':r.dailyPct<60?'#fcd34d':'#6ee7b7';ctx.fillText(`${r.gp.padEnd(18)} ${String(r.dailyPct).padStart(5)}%   ${fmt(r.todayAch)} / ${fmt(r.dailyTarget)} PD`,70,y);y+=31;}
+  };
+
+  function currentRows() { return APP_DATA?.byDate?.[CURRENT_DATE] || GP_NAMES.map(emptyRow); }
+  function showModal(id) { const el=document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); }
+  function closeModal(id) { const el=document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
+  function requireLogin() { if (!loggedIn) { document.getElementById('authGate').classList.remove('hidden'); return false; } return true; }
+
+  function drawEntryRows(rows) {
+    document.getElementById('entryHead').innerHTML=`<tr><th class="p-2">Gram Panchayat</th>${FIELDS.map(([,label])=>`<th class="p-2">${label}</th>`).join('')}</tr>`;
+    document.getElementById('entryBody').innerHTML=GP_NAMES.map((gp,i)=>{const r=rows.find(x=>x.gp===gp)||emptyRow(gp);return `<tr><td class="whitespace-nowrap p-2 font-bold">${gp}</td>${FIELDS.map(([key])=>`<td class="p-1"><input type="number" min="0" step="1" data-row="${i}" data-field="${key}" value="${safeNum(r[key])}" class="w-24 rounded border px-2 py-1.5 text-right"></td>`).join('')}</tr>`;}).join('');
+  }
+  function readEntryRows() {
+    return GP_NAMES.map((gp,i)=>{const row=emptyRow(gp); for(const [key] of FIELDS) row[key]=safeNum(document.querySelector(`[data-row="${i}"][data-field="${key}"]`)?.value); row.projPD=row.demand+row.pbaRunning; return row;});
+  }
+  function openDailyEntry() {
+    if(!requireLogin())return;
+    const date=document.getElementById('entryDate'); date.min=START_DATE; date.max=todayISO();
+    date.value=CURRENT_DATE?fromDisplayDate(CURRENT_DATE):todayISO();
+    drawEntryRows(currentRows()); showModal('dailyEntryModal');
+  }
+  window.openDailyEntryFromNav = openDailyEntry;
+  async function saveReport(date,rows) {
+    if(date<START_DATE||date>todayISO())throw new Error('Report date must be 05 Dec 2026 or later and cannot be in the future.');
+    const result=await api('reports',{method:'POST',body:JSON.stringify({date,rows})});
+    if(date<activeRange.from) document.getElementById('rangeStart').value=date;
+    if(date>activeRange.to) document.getElementById('rangeEnd').value=date;
+    await loadRange(); return result;
+  }
+  function canonicalHeader(s) { return String(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,''); }
+  const IMPORT_ALIASES = {
+    gp:['gram panchayat','gp','gram panchayat name'], todayAch:['pd today','today pd','pd achieved today',"today's pd achievement",'daily pd','pd achieved today (pd)'],
+    pdAchieved:['cumulative pd','pd achieved','total pd achieved'], pdPBA:['pd from pba','pba pd'], pbaRunning:['pba running','today running pba','running pba'],
+    demand:['demand','pd demand','pd demand excl pba','pd demand (excl pba)'], nmms:['nmms','nmms attendance','nmms attendance (workers)'],
+    astsPending:['as/ts pending','as/ts not started','as/ts recd not started','asts pending'], astsEstPD:['as/ts estimated pd','as/ts est pd','as/ts blocked pd','asts est pd'],
+    securePending:['secure pending','under secure','under secure / estimate','secure schemes'], secureEstPD:['secure estimated pd','secure est pd','secure est pd (pd)'],
+    saapCount:['sent for saap','saap count','saap'], saapEstPD:['saap estimated pd','saap est pd']
+  };
+  function importWorkbook(file) {
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader(); reader.onerror=()=>reject(new Error('Could not read the selected file.'));
+      reader.onload=e=>{try{
+        const book=XLSX.read(e.target.result,{type:'array'}), sheet=book.Sheets[book.SheetNames[0]], raw=XLSX.utils.sheet_to_json(sheet,{defval:''});
+        if(!raw.length)throw new Error('The first sheet has no data rows.');
+        const rows=GP_NAMES.map(emptyRow), byGP=Object.fromEntries(rows.map(r=>[r.gp,r]));
+        for(const source of raw){const cols=Object.fromEntries(Object.entries(source).map(([k,v])=>[canonicalHeader(k),v]));
+          const gpKey=Object.keys(cols).find(k=>['gp','grampanchayat','grampanchayatname'].includes(k));
+          if(!gpKey)continue; const gp=String(cols[gpKey]).trim().toUpperCase(); if(!byGP[gp])continue;
+          for(const [field,aliases] of Object.entries(IMPORT_ALIASES)){if(field==='gp')continue;const keySet=aliases.map(canonicalHeader);const k=Object.keys(cols).find(x=>keySet.includes(x));if(k!==undefined&&cols[k]!=='')byGP[gp][field]=safeNum(cols[k]);}
+          byGP[gp].projPD=byGP[gp].demand+byGP[gp].pbaRunning;
+        }
+        resolve(rows);
+      }catch(err){reject(err);}}; reader.readAsArrayBuffer(file);
+    });
+  }
+  function downloadTemplate() {
+    const data=GP_NAMES.map(gp=>({ 'Gram Panchayat':gp,'PD today':0,'Cumulative PD':0,'PD from PBA':0,'PBA running':0,'PD demand':0,'NMMS attendance':0,'AS/TS pending':0,'AS/TS estimated PD':0,'SECURE pending':0,'SECURE estimated PD':0,'Sent for SAAP':0,'SAAP estimated PD':0 }));
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Daily Data'); XLSX.writeFile(wb,'Gazole_Daily_Data_Template.xlsx');
+  }
+
+  window.openOfflineModal = function() {
+    if(!requireLogin())return;
+    const rows=currentRows();
+    document.getElementById('offlineEditBody').innerHTML=GP_NAMES.map((gp,i)=>{const r=rows.find(x=>x.gp===gp)||emptyRow(gp);return `<tr><td class="p-2 font-bold">${gp}</td><td class="p-1.5 text-right"><input type="number" min="0" id="ed_asts_${i}" value="${safeNum(r.astsPending)}" class="w-16 rounded border px-2 py-1 text-right"></td><td class="p-1.5 text-right"><input type="number" min="0" id="ed_astspd_${i}" value="${safeNum(r.astsEstPD)}" class="w-24 rounded border px-2 py-1 text-right"></td><td class="p-1.5 text-right"><input type="number" min="0" id="ed_sec_${i}" value="${safeNum(r.securePending)}" class="w-16 rounded border px-2 py-1 text-right"></td><td class="p-1.5 text-right"><input type="number" min="0" id="ed_secpd_${i}" value="${safeNum(r.secureEstPD)}" class="w-24 rounded border px-2 py-1 text-right"></td><td class="p-1.5 text-right"><input type="number" min="0" id="ed_saap_${i}" value="${safeNum(r.saapCount)}" class="w-16 rounded border px-2 py-1 text-right"></td></tr>`;}).join('');
+    document.querySelector('#offlineModal .relative > div:first-child p')?.replaceChildren(document.createTextNode(`Update protected SECURE / SAAP fields for ${CURRENT_DATE}. Changes save on the server.`));
+    showModal('offlineModal');
+  };
+  window.closeOfflineModal = function(){closeModal('offlineModal');};
+  window.applyOfflineEdits = async function(){
+    try{const rows=currentRows();GP_NAMES.forEach((gp,i)=>{let r=rows.find(x=>x.gp===gp);if(!r){r=emptyRow(gp);rows.push(r);}r.astsPending=safeNum(document.getElementById(`ed_asts_${i}`).value);r.astsEstPD=safeNum(document.getElementById(`ed_astspd_${i}`).value);r.securePending=safeNum(document.getElementById(`ed_sec_${i}`).value);r.secureEstPD=safeNum(document.getElementById(`ed_secpd_${i}`).value);r.saapCount=safeNum(document.getElementById(`ed_saap_${i}`).value);}); await saveReport(fromDisplayDate(CURRENT_DATE),rows);closeModal('offlineModal');showToast('SECURE / SAAP figures saved securely.');}
+    catch(e){showToast(e.message);}
+  };
+
+  async function init() {
+    ensureStylesAndControls();
+    const today=todayISO();
+    document.getElementById('loginForm').addEventListener('submit',async e=>{
+      e.preventDefault();const error=document.getElementById('loginError');error.classList.add('hidden');
+      try{const result=await api('auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})});document.getElementById('loginPin').value='';await setAuthenticated(result.username);}
+      catch(err){error.textContent=err.message;error.classList.remove('hidden');}
+    });
+    document.getElementById('loginButton').addEventListener('click',()=>document.getElementById('authGate').classList.remove('hidden'));
+    document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('auth/logout',{method:'POST',body:'{}'});}catch(_){}loggedIn=false;document.getElementById('authGate').classList.remove('hidden');document.getElementById('loginButton').classList.remove('hidden');['dailyEntryButton','targetButton','pinButton','logoutButton','sessionBadge'].forEach(id=>document.getElementById(id).classList.add('hidden'));});
+    document.getElementById('applyRange').addEventListener('click',async()=>{try{await loadRange();showToast('Daily report range updated.');}catch(e){showToast(e.message);}});
+    document.getElementById('btnRefresh').onclick=async()=>{try{await loadRange();showToast('Latest protected server data loaded.');}catch(e){showToast(e.message);}};
+    document.getElementById('dailyEntryButton').addEventListener('click',openDailyEntry);
+    document.getElementById('targetButton').addEventListener('click',()=>{if(!requireLogin())return;document.getElementById('targetBody').innerHTML=GP_NAMES.map(gp=>`<label class="flex items-center justify-between gap-2 rounded border p-2 text-xs font-bold">${gp}<input type="number" min="0" max="100000" step="1" data-target-gp="${gp}" value="${safeNum(targets[gp]??500)}" class="w-28 rounded border px-2 py-1 text-right"></label>`).join('');showModal('targetModal');});
+    document.getElementById('saveTargets').addEventListener('click',async()=>{try{const next=Object.fromEntries(GP_NAMES.map(gp=>[gp,safeNum(document.querySelector(`[data-target-gp="${gp}"]`).value)]));await api('targets',{method:'PUT',body:JSON.stringify({targets:next})});targets=next;await loadRange();closeModal('targetModal');showToast('Daily PD targets updated.');}catch(e){showToast(e.message);}});
+    document.getElementById('pinButton').addEventListener('click',()=>{document.getElementById('pinError').classList.add('hidden');showModal('pinModal');});
+    document.getElementById('pinForm').addEventListener('submit',async e=>{e.preventDefault();const oldPin=document.getElementById('oldPin').value,newPin=document.getElementById('newPin').value;const p=document.getElementById('pinError');p.classList.add('hidden');if(newPin!==document.getElementById('confirmPin').value){p.textContent='New PIN confirmation does not match.';p.classList.remove('hidden');return;}try{await api('auth/change-pin',{method:'POST',body:JSON.stringify({oldPin,newPin})});closeModal('pinModal');e.target.reset();showToast('PIN changed. Sign in with your new PIN next time.');}catch(err){p.textContent=err.message;p.classList.remove('hidden');}});
+    document.getElementById('templateDownload').addEventListener('click',downloadTemplate);
+    document.getElementById('excelFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;const status=document.getElementById('importMessage');try{const rows=await importWorkbook(file);drawEntryRows(rows);status.textContent='Imported recognized GP rows. Review before saving.';}catch(err){status.textContent=err.message;}e.target.value='';});
+    document.getElementById('saveDaily').addEventListener('click',async()=>{try{const date=document.getElementById('entryDate').value;if(!date)throw new Error('Select a report date.');await saveReport(date,readEntryRows());closeModal('dailyEntryModal');showToast('Daily report saved securely.');}catch(e){showToast(e.message);}});
+    document.querySelectorAll('[data-close]').forEach(btn=>btn.addEventListener('click',()=>closeModal(btn.dataset.close)));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('#dailyEntryModal,#targetModal,#pinModal,#offlineModal').forEach(el=>closeModal(el.id));});
+    document.getElementById('rangeStart').max=today < START_DATE ? START_DATE : today;
+    document.getElementById('rangeEnd').max=today < START_DATE ? START_DATE : today;
+    try {
+      const session=await api('auth/session');
+      if(session.authenticated) await setAuthenticated(session.username);
+    } catch (_) { /* Login screen remains visible; configuration errors appear on submit. */ }
+  }
+  init().catch(err=>{const p=document.getElementById('loginError');if(p){p.textContent=err.message;p.classList.remove('hidden');}});
+})();

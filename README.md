@@ -1,55 +1,48 @@
 # Gazole Development Block — VB-G RAM G BDO Command Center
 
-Automated daily monitoring dashboard for **Gazole Development Block, Malda District, West Bengal** under **VB-G RAM G** (`FY 2026-2027`).
+Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. Reporting is configured to begin **05 December 2026**. No report data is preloaded; reports must be entered or imported for each reporting date from that start date onward.
 
-## Repository Structure
+## What this version does
 
-```text
-gazole-vbgramg-dashboard/
-├── index.html                           # Live BDO Monitoring Dashboard (reads ./data/*.json)
-├── vercel.json                          # Zero-cache headers so Vercel reflects daily sync instantly
-├── requirements.txt                     # Python scraper dependencies
-├── data/
-│   ├── gazole_data.json                 # All 17 historical dates + daily auto-synced snapshots
-│   ├── portal_sources.json              # All 6 vbgramgrep.dord.gov.in URLs & GP aliases
-│   └── pending_schemes.json             # Sanction-to-Start (AS/TS) delay register
-├── scripts/
-│   ├── fetch_portal.py                  # Auto-fetcher (requests + Playwright Chromium fallback)
-│   └── import_excel.py                  # Offline Excel merger for Joint BDO Sir Report (.xlsx)
-└── .github/
-    └── workflows/
-        └── daily-sync.yml               # Automated Cron: 11:30 AM & 5:30 PM IST + Manual Run
-```
+- Provides a date-range filter for daily reports beginning 05.12.2026. The selected end date is used for the daily GP matrix; Excel export includes the selected day and every saved day in the chosen range.
+- Uses a protected server-side login for `BDO.Gazole.Maldah`, daily report entry, PIN updates, and target changes.
+- Starts every GP with a **500 PD/day** target. The signed-in user can change targets by GP in the dashboard.
+- Supports direct daily data entry and `.xlsx`, `.xls`, or `.csv` import. Download the dashboard's Excel template to see the supported columns.
+- Stores PIN hashes, sessions, targets, and reports in Vercel KV/Upstash Redis—not in the GitHub repository. PINs are hashed with PBKDF2, login attempts are rate-limited, and the session cookie is HttpOnly, Secure, SameSite=Strict.
 
----
+The dashboard does **not** automatically sign in to or scrape the government SECURE portal. Authorized staff must enter portal figures manually or upload an official spreadsheet after signing in.
 
-## Step-by-Step Deployment Guide (5 Minutes)
+## Deploy on Vercel
 
-### Step 1: Upload to GitHub
-1. Create a new repository on GitHub (e.g., `gazole-vbgramg-dashboard`).
-2. Unzip this package and upload all files & folders (make sure the hidden `.github/workflows/daily-sync.yml` folder is included — using **Git CLI** or **GitHub Desktop** is recommended so `.github` is preserved).
-3. In GitHub repo settings: go to **Settings → Actions → General → Workflow permissions** → select **Read and write permissions** → click **Save**.
+1. Import this repository into Vercel and deploy it as a static/Other project. There is no build command; Vercel serves `index.html`, `app.js`, and the serverless route in `api/[...path].js`.
+2. Create a Vercel KV database (or an Upstash Redis database connected to the Vercel project) and link it to the project. The API reads either `KV_REST_API_URL` + `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`.
+3. In **Vercel → Project → Settings → Environment Variables**, add:
+   - `APP_INITIAL_PIN`: the initial six-digit login PIN. Add it only to Vercel's protected environment-variable store; do not put it in GitHub, `index.html`, or `app.js`.
+   - `SESSION_SECRET`: a randomly generated secret of at least 32 characters. Generate one locally with `openssl rand -base64 48`, then add the output as a Vercel environment variable.
+   - The KV/Upstash URL and token if the KV integration did not add them automatically.
+4. Redeploy after setting variables. Open the HTTPS deployment and sign in with username `BDO.Gazole.Maldah` and the initial PIN supplied through the protected Vercel variable. Change the PIN immediately through **Change PIN**.
+5. After the first successful login has initialized the server-side PIN hash, remove `APP_INITIAL_PIN` from Vercel Environment Variables and redeploy. Thereafter the stored PBKDF2 hash is the only PIN verifier.
+6. Back up the KV/Upstash database using that provider's backup/export facility. Reports are not written back to GitHub.
 
-### Step 2: Deploy on Vercel (Free)
-1. Go to [vercel.com](https://vercel.com) → **Add New Project** → import your GitHub repository `gazole-vbgramg-dashboard`.
-2. Framework Preset: **Other** (no build command needed; static HTML + JSON).
-3. Click **Deploy**. Within 30 seconds you will get your live URL (e.g., `https://gazole-vbgramg-dashboard.vercel.app`).
-4. Every time GitHub Actions updates `data/gazole_data.json` (or you edit `index.html`), Vercel auto-deploys in ~20 seconds.
+Open the deployed site directly in a browser for sign-in and updates. Some third-party iframe/embedded browsers block secure session cookies, even when the deployment itself uses HTTPS.
 
-### Step 3: Embed in Google Sites (Full Page)
-1. Open your Google Site → right sidebar **Pages** → hover over **`+`** → click **Full page embed**.
-2. Name it `VB-G RAM G Command Center`.
-3. Click **Add embed → By URL** → paste your Vercel live URL → click **Insert** → **Publish**.
+`.env.example` lists the variable names only. A local `.env` is ignored by Git, but for live deployment use Vercel's environment-variable settings.
 
----
+## Daily use
 
-## Running & Customizing Daily Automation
+1. Select a start and end date in the dashboard date-range controls. The first allowed date is 05.12.2026; future-dated reports cannot be saved.
+2. Choose **Enter Daily Data** and enter one row for each of the 15 GPs, or download the Excel template, fill it in, and import it. Review imported rows before saving.
+3. Use **GP Targets** to update one or more per-GP daily targets. The default is 500 per GP per day.
+4. Use **Export Excel (.xlsx)** to export a selected-day sheet and a range sheet. Print/PDF and WhatsApp brief use the selected reporting day.
+5. **SECURE / SAAP Details** edits the SECURE, AS/TS, and SAAP figures for the displayed day. All edits require an authenticated session.
 
-* **Automatic Schedule:** Runs daily at **11:30 AM IST** (NMMS check) and **5:30 PM IST** (Final Daily Report).
-* **Manual On-Demand Sync:** Go to GitHub repo → **Actions** tab → **Daily VB-G RAM G Portal Sync** → click **Run workflow**.
-* **Updating Portal Links:** If any `?payload=` URL expires, just paste the fresh link in `data/portal_sources.json` and commit — no Python code change needed.
-* **Updating Offline SECURE / SAAP Excel:** Run locally:
-  ```bash
-  python scripts/import_excel.py "Joint BDO Sir Report 03.12.2026.xlsx"
-  git add data/gazole_data.json && git commit -m "Update offline SECURE/SAAP" && git push
-  ```
+## Spreadsheet columns
+
+The first worksheet should contain a GP column (`Gram Panchayat` or `GP`) and any supported fields: `PD today`, `Cumulative PD`, `PD from PBA`, `PBA running`, `PD demand`, `NMMS attendance`, `AS/TS pending`, `AS/TS estimated PD`, `SECURE pending`, `SECURE estimated PD`, `Sent for SAAP`, and `SAAP estimated PD`. Unrecognized GP names are skipped; all 15 GP rows must be reviewed and saved as one daily report.
+
+## Repository and secret hygiene
+
+- Never commit a PIN, password, Redis/KV token, session secret, `.env` file, or exported private report data.
+- If any real PIN or token is ever committed, remove it from the repository history as appropriate and rotate it immediately; deleting the latest file alone does not invalidate exposed credentials.
+- The six-digit PIN is a low-entropy credential. Use the Vercel rate-limited login, change the initial PIN immediately, and do not reuse a personal banking or email PIN.
+- Do not rely on a static-only deployment for login protection. The API and linked persistent KV/Upstash store are required for authenticated saving and retrieval.
