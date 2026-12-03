@@ -200,9 +200,6 @@
                 <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('pct7d')">Daily % ↕</th>
                 <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('pdAchieved')">Cumulative PD ↕</th>
                 <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('pbaRunning')">PBA Running ↕</th>
-                <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('nmmsPct')">NMMS / Demand ↕</th>
-                <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('astsPending')">AS/TS Stuck (PD) ↕</th>
-                <th class="px-3 py-3 text-right cursor-pointer hover:text-slate-900" onclick="sortTable('securePending')">Under SECURE ↕</th>
                 <th class="px-3 py-3 text-center no-print">Action</th>
               </tr>
             </thead>
@@ -740,16 +737,6 @@
               <span class="text-[10px] text-slate-500">(${r.dailyPct}%)</span>
             </td>
             <td class="px-3 py-2.5 text-right font-semibold ${r.pbaRunning === 0 ? 'text-rose-600 font-extrabold' : 'text-slate-700'}">${r.pbaRunning}</td>
-            <td class="px-3 py-2.5 text-right">
-              <span class="font-bold ${r.nmmsPct > 100 ? 'text-purple-700' : r.nmmsPct < 40 ? 'text-rose-600' : 'text-slate-800'}">${fmt(r.nmms)}</span>
-              <span class="text-slate-400"> / ${fmt(r.demand)}</span>
-              <span class="text-[10px] font-bold ${r.nmmsPct > 100 ? 'text-purple-700' : 'text-slate-500'}">(${r.nmmsPct}%)</span>
-            </td>
-            <td class="px-3 py-2.5 text-right">
-              <span class="font-extrabold ${r.astsPending >= 5 ? 'text-rose-600' : 'text-slate-800'}">${r.astsPending}</span>
-              <span class="text-[10px] text-slate-500"> (${fmt(r.astsEstPD)})</span>
-            </td>
-            <td class="px-3 py-2.5 text-right font-semibold ${r.securePending >= 10 ? 'text-amber-700 font-extrabold' : 'text-slate-700'}">${r.securePending}</td>
             <td class="px-3 py-2.5 text-center no-print">
               <span class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold">Inspect →</span>
             </td>
@@ -776,9 +763,6 @@
           <td class="px-3 py-3 text-right text-emerald-300">${(tPD / t7 * 100).toFixed(2)}%</td>
           <td class="px-3 py-3 text-right">${fmt(tToday)} / ${fmt(tDaily)}</td>
           <td class="px-3 py-3 text-right">${fmt(tPBA)}</td>
-          <td class="px-3 py-3 text-right">${fmt(tNMMS)} / ${fmt(tDem)} (${(tNMMS / tDem * 100).toFixed(1)}%)</td>
-          <td class="px-3 py-3 text-right text-rose-300">${tASTS} (${fmt(tASTSPD)})</td>
-          <td class="px-3 py-3 text-right text-amber-300">${tSec}</td>
           <td class="px-3 py-3 no-print"></td>
         </tr>`;
     }
