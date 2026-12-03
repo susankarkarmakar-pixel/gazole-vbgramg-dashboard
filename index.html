@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gazole Development Block — VB-G RAM G BDO Command Center</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -51,7 +51,7 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <div id="rangeControls" class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 flex-wrap">
-          <span class="text-[11px] text-slate-400 font-semibold uppercase">Daily Report Range</span>
+          <span class="text-[11px] text-slate-400 font-semibold uppercase">Report Range · Archive from 07 Nov</span>
         </div>
 
         <button id="btnRefresh" onclick="reloadLiveData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
@@ -81,7 +81,7 @@
           <button id="tab-overview" onclick="switchTab('overview')" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">1. Executive Overview & GP Matrix</button>
           <button id="tab-delays" onclick="switchTab('delays')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">2. Sanction-to-Start Delay Tracker</button>
           <button id="tab-export" onclick="switchTab('export')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">3. Export & WhatsApp Pack</button>
-          <button id="tab-automation" onclick="switchTab('automation')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">4. Data Entry & Audit</button>
+          <button id="tab-automation" onclick="switchTab('automation')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">4. Official MIS Sources</button>
         </div>
         <div id="adminQuickActions" class="hidden flex items-center gap-3">
           <button onclick="openDailyEntryFromNav()" class="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2">+ Enter Daily GP Data</button>
@@ -96,7 +96,7 @@
     <div class="flex justify-between items-end">
       <div>
         <h1 class="text-xl font-extrabold text-slate-900">GAZOLE DEVELOPMENT BLOCK — VB-G RAM G DAILY MONITORING REPORT</h1>
-        <p class="text-xs text-slate-600">Malda District, West Bengal · Automated BDO Command Center</p>
+        <p class="text-xs text-slate-600">Malda District, West Bengal · Daily Monitoring Dashboard</p>
       </div>
       <div class="text-right text-xs font-bold text-slate-800">Report Date: <span id="printDateLabel"></span></div>
     </div>
@@ -142,7 +142,7 @@
         <div class="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm p-4 print-card">
           <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
             <div>
-              <h3 class="text-sm font-bold text-slate-900">Daily Report Trend (<span id="trendDaysCount">17</span> Reports)</h3>
+              <h3 class="text-sm font-bold text-slate-900">Daily Report Trend (<span id="trendDaysCount">17</span> snapshots)</h3>
               <p class="text-xs text-slate-500">Daily PD and NMMS progression within the selected date range</p>
             </div>
             <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 no-print">
@@ -287,14 +287,14 @@
       </div>
     </section>
 
-    <!-- TAB 4: PORTAL AUTOMATION & DATA AUDIT -->
+    <!-- TAB 4: OFFICIAL MIS SOURCES & DATA AUDIT -->
     <section id="view-automation" class="hidden space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-4 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
             <div>
-              <h3 class="text-sm font-extrabold text-slate-900">Official Data Entry & Audit</h3>
-              <p class="text-xs text-slate-500">Figures are entered by authorized staff or imported from an Excel/CSV report after sign-in</p>
+              <h3 class="text-sm font-extrabold text-slate-900">Official MIS Portal Links</h3>
+              <p class="text-xs text-slate-500">Six recovered links to the official West Bengal VB-G RAM G MIS portal. These are references only; reports are not automatically synced.</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -305,7 +305,7 @@
                   <th class="px-3 py-2.5">Report Parameter</th>
                   <th class="px-3 py-2.5">Position</th>
                   <th class="px-3 py-2.5">Fetch Mode</th>
-                  <th class="px-3 py-2.5 text-center">Live Portal</th>
+                  <th class="px-3 py-2.5 text-center">Official Link</th>
                 </tr>
               </thead>
               <tbody id="portalSourcesBody" class="divide-y divide-slate-100"></tbody>
@@ -314,7 +314,7 @@
         </div>
 
         <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-          <h3 class="text-sm font-extrabold text-slate-900">Automation Sync History</h3>
+          <h3 class="text-sm font-extrabold text-slate-900">Archive &amp; Storage Status</h3>
           <div id="syncLogList" class="space-y-2 max-h-[340px] overflow-y-auto"></div>
         </div>
       </div>
@@ -382,8 +382,8 @@
     <div class="relative bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
-          <h3 class="text-sm font-extrabold">Quick Update Offline SECURE / SAAP / AS-TS Counts</h3>
-          <p class="text-[11px] text-slate-400">Edit offline figures for the selected date and download updated <code class="text-emerald-300">gazole_data.json</code> to commit to GitHub</p>
+          <h3 class="text-sm font-extrabold">Update SECURE / SAAP / AS-TS Counts</h3>
+          <p class="text-[11px] text-slate-400">Authorized edits are saved to protected dashboard storage, not to GitHub.</p>
         </div>
         <button onclick="closeOfflineModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700">✕</button>
       </div>
@@ -902,7 +902,7 @@
       ctx.fillText(`• Schemes Pending in SECURE: ${totSec} Works  |  AS/TS Pending: ${totASTS} Works`, 78, 1044);
 
       ctx.fillStyle = '#64748b'; ctx.font = '600 16px Inter, sans-serif';
-      ctx.fillText('Generated by Gazole Block Automated VB-G RAM G Monitoring Command Center', 52, 1114);
+      ctx.fillText('Gazole Block VB-G RAM G Daily Monitoring Report', 52, 1114);
     }
 
     function downloadWhatsAppPNG() {
@@ -956,7 +956,7 @@
       showToast(`Exported Gazole_BDO_Report_${CURRENT_DATE}.xlsx`);
     }
 
-    // TAB 4: AUTOMATION & AUDIT
+    // TAB 4: OFFICIAL MIS SOURCES & DATA AUDIT
     function renderAutomationTab() {
       const sources = (PORTAL_SOURCES && PORTAL_SOURCES.sources) ? PORTAL_SOURCES.sources : [];
       document.getElementById('portalSourcesBody').innerHTML = sources.map(s => {
@@ -971,20 +971,31 @@
             <td class="px-3 py-2.5 font-bold text-slate-900">${s.subject}</td>
             <td class="px-3 py-2.5 text-slate-600">${s.reportPosition}</td>
             <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${s.urlType.replace('_',' ')}</span></td>
-            <td class="px-3 py-2.5 text-center"><a href="${s.url}" target="_blank" rel="noopener" class="text-blue-600 hover:underline font-bold">Open ↗</a></td>
+            <td class="px-3 py-2.5 text-center"><a href="${s.url}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline font-bold">Open MIS ↗</a></td>
           </tr>`;
       }).join('');
 
-      const logs = APP_DATA.syncLog || [];
-      document.getElementById('syncLogList').innerHTML = logs.map(l => `
-        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
-          <div class="flex items-center justify-between text-xs font-bold">
-            <span class="text-slate-900">${l.mode}</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] ${l.status === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${l.status}</span>
-          </div>
-          <div class="text-[11px] text-slate-600 mt-1">${l.message}</div>
-          <div class="text-[10px] text-slate-400 mt-1">${new Date(l.timestamp).toLocaleString('en-IN')}</div>
-        </div>`).join('');
+      const archiveCount = APP_DATA?.meta?.archiveCount || 0;
+      const pendingCount = PENDING_SCHEMES?.schemes?.length || 0;
+      const firstArchiveDate = APP_DATA?.meta?.archiveFirstDate || '—';
+      const latestArchiveDate = APP_DATA?.meta?.archiveLastDate || 'not available';
+      const storageAvailable = Boolean(APP_DATA?.meta?.liveStorageAvailable);
+      document.getElementById('syncLogList').innerHTML = `
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs font-bold text-slate-900">Recovered historical reports</div>
+          <div class="mt-1 text-[11px] text-slate-600">${archiveCount} archived snapshots · ${firstArchiveDate} to ${latestArchiveDate}</div>
+          <div class="mt-1 text-[10px] text-slate-500">Read-only history recovered from the original dashboard repository.</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs font-bold text-slate-900">MIS portal references</div>
+          <div class="mt-1 text-[11px] text-slate-600">${sources.length} official links · open them to view the relevant MIS reports.</div>
+          <div class="mt-1 text-[10px] text-slate-500">Portal access and data entry remain manual; this dashboard does not scrape or sync the portal.</div>
+        </div>
+        <div class="rounded-lg border ${storageAvailable?'border-emerald-200 bg-emerald-50':'border-amber-200 bg-amber-50'} p-3">
+          <div class="text-xs font-bold ${storageAvailable?'text-emerald-900':'text-amber-950'}">${storageAvailable?'Live storage connected':'Live storage unavailable'}</div>
+          <div class="mt-1 text-[11px] ${storageAvailable?'text-emerald-800':'text-amber-900'}">${storageAvailable?'New reports can be read from the protected dashboard database.':'The static archive remains viewable; live reports and editing require Vercel KV/Upstash and SESSION_SECRET.'}</div>
+          <div class="mt-1 text-[10px] ${storageAvailable?'text-emerald-700':'text-amber-800'}">New report entry starts 05.12.2026 · ${pendingCount} archived pending schemes as on ${PENDING_SCHEMES?.asOnDate || '—'}.</div>
+        </div>`;
 
       const anoms = APP_DATA.anomalies || [];
       document.getElementById('anomalyAuditList').innerHTML = anoms.map(a => `
@@ -1015,7 +1026,7 @@
       document.getElementById('offlineModal').classList.remove('hidden');
     }
     function closeOfflineModal() { document.getElementById('offlineModal').classList.add('hidden'); }
-    function applyOfflineEdits(downloadJson) {
+    function applyOfflineEdits() {
       const rows = APP_DATA.byDate[CURRENT_DATE] || [];
       rows.forEach((r, i) => {
         r.astsPending = Number(document.getElementById(`ed_asts_${i}`).value) || 0;
@@ -1026,16 +1037,7 @@
       });
       closeOfflineModal();
       renderAll();
-      if (downloadJson) {
-        const blob = new Blob([JSON.stringify(APP_DATA, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'gazole_data.json';
-        a.click();
-        showToast('Downloaded updated gazole_data.json — upload to data/ in GitHub!');
-      } else {
-        showToast('Offline SECURE/SAAP edits applied to live preview.');
-      }
+      showToast('This preview edit is not saved. Sign in and use the protected save action.');
     }
 
     // Dashboard initialization is handled by app.js after secure API controls are installed.

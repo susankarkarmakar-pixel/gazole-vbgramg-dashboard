@@ -4,6 +4,7 @@ const pbkdf2 = promisify(crypto.pbkdf2);
 
 const USERNAME = 'BDO.Gazole.Maldah';
 const START_DATE = '2026-12-05';
+const ARCHIVE_START_DATE = '2026-11-07';
 const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
 const REPORT_FIELDS = ['todayAch','pdAchieved','pdPBA','schemesNonPBA','pbaRunning','demand','nmms','projPD','pbaApproved','pbaOngoing','allOngoing','earthOngoing','earthEstPD','astsPending','astsEstPD','securePending','secureEstPD','saapCount','saapEstPD'];
 const PBKDF2_ITERATIONS = 310000;
@@ -189,8 +190,8 @@ module.exports = async function handler(req, res) {
 
     if (path === 'reports' && req.method === 'GET') {
       const query = new URL(req.url, `https://${req.headers.host}`).searchParams;
-      const from = query.get('from') || START_DATE; const to = query.get('to') || isoTodayIndia();
-      if (!validDate(from) || !validDate(to) || from < START_DATE || from > to) return json(res, 400, { error: 'Select a valid date range beginning 05 Dec 2026.' });
+      const from = query.get('from') || ARCHIVE_START_DATE; const to = query.get('to') || isoTodayIndia();
+      if (!validDate(from) || !validDate(to) || from < ARCHIVE_START_DATE || from > to || to > isoTodayIndia()) return json(res, 400, { error: 'Select a valid date range from 07 Nov 2026 through today.' });
       const [all, savedTargets, updatedAt] = await Promise.all([redis('GET','gazole:reports'), redis('GET','gazole:targets'), redis('GET','gazole:updatedAt')]);
       const reports = all ? (typeof all === 'string' ? JSON.parse(all) : all) : {};
       const storedTargets = savedTargets ? (typeof savedTargets === 'string' ? JSON.parse(savedTargets) : savedTargets) : {};

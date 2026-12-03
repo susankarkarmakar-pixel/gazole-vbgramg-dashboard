@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const START_DATE = '2026-12-05';
+  const ARCHIVE_START_DATE = '2026-11-07';
   const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
   const FIELDS = [
     ['todayAch','PD today'], ['pdAchieved','Cumulative PD'], ['pdPBA','PD from PBA'],
@@ -13,7 +14,8 @@
   let targets = Object.fromEntries(GP_NAMES.map(gp => [gp, 500]));
   let loggedIn = false;
   let currentUser = '';
-  let activeRange = { from: START_DATE, to: START_DATE };
+  let activeRange = { from: ARCHIVE_START_DATE, to: ARCHIVE_START_DATE };
+  let ARCHIVE_DATA = null;
 
   const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
@@ -27,6 +29,15 @@
     if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
     return payload;
   };
+  async function loadStaticArchive() {
+    const files = ['archive_report.json','portal_sources.json','pending_schemes.json'];
+    const results = await Promise.all(files.map(async file => {
+      const response = await fetch(`/data/${file}`, { cache:'force-cache' });
+      if (!response.ok) throw new Error(`Could not load ${file}.`);
+      return response.json();
+    }));
+    ARCHIVE_DATA = { report:results[0], sources:results[1], pending:results[2] };
+  }
   const emptyRow = gp => ({ gp, pdAchieved:0, pdPBA:0, schemesNonPBA:0, pbaRunning:0, demand:0, nmms:0, projPD:0,
     todayAch:0, pbaApproved:0, pbaOngoing:0, allOngoing:0, earthOngoing:0, earthEstPD:0, astsPending:0,
     astsEstPD:0, securePending:0, secureEstPD:0, saapCount:0, saapEstPD:0 });
@@ -44,9 +55,9 @@
     const dateControls = document.getElementById('rangeControls');
     if (dateControls) {
       const today = todayISO();
-      const end = today < START_DATE ? START_DATE : today;
-      dateControls.innerHTML = `<label class="text-[10px] text-slate-300 font-semibold">From <input id="rangeStart" type="date" min="${START_DATE}" value="${START_DATE}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
-        <label class="text-[10px] text-slate-300 font-semibold">To <input id="rangeEnd" type="date" min="${START_DATE}" value="${end}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
+      const end = today < ARCHIVE_START_DATE ? ARCHIVE_START_DATE : today;
+      dateControls.innerHTML = `<label class="text-[10px] text-slate-300 font-semibold">From <input id="rangeStart" type="date" min="${ARCHIVE_START_DATE}" max="${end}" value="${ARCHIVE_START_DATE}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
+        <label class="text-[10px] text-slate-300 font-semibold">To <input id="rangeEnd" type="date" min="${ARCHIVE_START_DATE}" max="${end}" value="${end}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
         <button id="applyRange" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold">Apply range</button>`;
     }
     const loginModal = document.createElement('div');
@@ -86,59 +97,55 @@
   }
 
   async function loadRange() {
-    const start = document.getElementById('rangeStart')?.value || START_DATE;
-    const end = document.getElementById('rangeEnd')?.value || (todayISO() < START_DATE ? START_DATE : todayISO());
-    if (start < START_DATE || start > end) throw new Error('Select a valid date range beginning 05 Dec 2026.');
+    const today = todayISO();
+    const start = document.getElementById('rangeStart')?.value || ARCHIVE_START_DATE;
+    const end = document.getElementById('rangeEnd')?.value || today;
+    if (start < ARCHIVE_START_DATE || start > end || end > today) throw new Error('Select a date range from 07 Nov 2026 through today.');
     activeRange = { from: start, to: end };
-    const result = await api(`reports?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`);
+    let result = {}, apiAvailable = false;
+    try { result = await api(`reports?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`); apiAvailable = true; } catch (_) { result = {}; }
+    const archived = ARCHIVE_DATA?.report || {};
+    const archivedDates = (archived.dates || []).map(fromDisplayDate);
+    const liveDates = result.dates || Object.keys(result.byDate || {});
+    const dates = [...new Set([...archivedDates, ...liveDates])].filter(d => d >= start && d <= end).sort();
     targets = { ...Object.fromEntries(GP_NAMES.map(gp => [gp,500])), ...(result.targets || {}) };
-    const dates = (result.dates || []).filter(d => d >= start && d <= end).sort();
     const byDate = {};
     for (const iso of dates) {
       const display = toDisplayDate(iso);
-      const incoming = result.byDate?.[iso] || [];
+      const incoming = result.byDate?.[iso] || archived.byDate?.[display] || [];
       const map = Object.fromEntries(incoming.map(row => [row.gp, row]));
       byDate[display] = GP_NAMES.map(gp => ({ ...emptyRow(gp), ...(map[gp] || {}) }));
     }
     let selected = dates.length ? dates[dates.length - 1] : end;
     if (!byDate[toDisplayDate(selected)]) byDate[toDisplayDate(selected)] = GP_NAMES.map(emptyRow);
     CURRENT_DATE = toDisplayDate(selected);
-    APP_DATA = { meta: { blockName:'GAZOLE DEVELOPMENT BLOCK', districtName:'MALDA', schemeName:'VB-G RAM G', lastSyncedAt:result.updatedAt || new Date().toISOString() },
+    APP_DATA = { meta: { ...(archived.meta || {}), blockName:'GAZOLE DEVELOPMENT BLOCK', districtName:'MALDA', schemeName:'VB-G RAM G', lastSyncedAt:result.updatedAt || archived.meta?.lastSyncedAt || null, liveStorageAvailable:apiAvailable,
+        archiveCount:(archived.dates || []).length, archiveFirstDate:archived.dates?.[0] || '', archiveLastDate:archived.dates?.[archived.dates.length-1] || '' },
       gpMaster: GP_NAMES.map(gp => ({ gp, dailyTarget:safeNum(targets[gp]), target7d:safeNum(targets[gp]), target15d:safeNum(targets[gp]), pdBase:0 })),
-      dates: dates.map(toDisplayDate), byDate, syncLog: [], anomalies: [] };
+      dates: dates.map(toDisplayDate), byDate, syncLog: [], anomalies: archived.anomalies || [] };
     if (!APP_DATA.dates.length) APP_DATA.dates = [CURRENT_DATE];
     let notice=document.getElementById('emptyReportNotice');
     if(!notice){notice=document.createElement('div');notice.id='emptyReportNotice';notice.className='mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900';document.querySelector('main')?.prepend(notice);}
     const displayedISO=fromDisplayDate(CURRENT_DATE);
-    if(!dates.length){notice.textContent='No daily report has been saved in this range yet. The figures shown are blank placeholders, not portal values.';notice.classList.remove('hidden');}
-    else if(displayedISO<end){notice.textContent=`No report exists for the selected end date ${toDisplayDate(end)}. Showing the latest saved report: ${CURRENT_DATE}.`;notice.classList.remove('hidden');}
+    const messages = [];
+    if (!apiAvailable) messages.push('Live report storage is unavailable; this page is showing the recovered, read-only historical archive.');
+    if (!dates.length) messages.push('No report exists in this selected range. The displayed rows are blank placeholders, not portal values.');
+    else if (displayedISO < end) messages.push(`No report exists for the selected end date ${toDisplayDate(end)}. Showing the latest saved report: ${CURRENT_DATE}.`);
+    if (messages.length) { notice.textContent=messages.join(' '); notice.classList.remove('hidden'); }
     else notice.classList.add('hidden');
-    PORTAL_SOURCES = { sources: [] }; PENDING_SCHEMES = [];
+    PORTAL_SOURCES = ARCHIVE_DATA?.sources || { sources:[] };
+    PENDING_SCHEMES = ARCHIVE_DATA?.pending || { asOnDate:'', schemes:[] };
     const status = document.getElementById('syncStatusBadge');
-    status.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Public daily report${loggedIn ? ` · Admin: ${esc(currentUser)}` : ''} · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
+    status.classList.toggle('text-amber-300',!apiAvailable);
+    status.classList.toggle('text-emerald-300',apiAvailable);
+    status.innerHTML = `<span class="w-2 h-2 rounded-full ${apiAvailable?'bg-emerald-400':'bg-amber-400'}"></span> ${apiAvailable?'Public daily report':'Read-only archive'}${loggedIn ? ` · Admin: ${esc(currentUser)}` : ''} · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
     const gpSel = document.getElementById('delayGpFilter');
     if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
     renderAll();
   }
 
   function renderPublicUnavailable() {
-    const start = document.getElementById('rangeStart')?.value || START_DATE;
-    const end = document.getElementById('rangeEnd')?.value || (todayISO() < START_DATE ? START_DATE : todayISO());
-    activeRange = { from:start, to:end };
-    CURRENT_DATE = toDisplayDate(end);
-    targets = Object.fromEntries(GP_NAMES.map(gp => [gp,500]));
-    APP_DATA = { meta:{ blockName:'GAZOLE DEVELOPMENT BLOCK', districtName:'MALDA', schemeName:'VB-G RAM G', lastSyncedAt:new Date().toISOString() },
-      gpMaster:GP_NAMES.map(gp=>({gp,dailyTarget:500,target7d:500,target15d:500,pdBase:0})), dates:[CURRENT_DATE],
-      byDate:{[CURRENT_DATE]:GP_NAMES.map(emptyRow)}, syncLog:[], anomalies:[] };
-    PORTAL_SOURCES = { sources:[] }; PENDING_SCHEMES = [];
-    let notice=document.getElementById('emptyReportNotice');
-    if(!notice){notice=document.createElement('div');notice.id='emptyReportNotice';document.querySelector('main')?.prepend(notice);}
-    notice.className='mb-4 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900';
-    notice.textContent='The public report is open, but saved data is not available yet. Configure Vercel KV/Upstash to load and save official daily reports.';
-    document.getElementById('syncStatusBadge').innerHTML='<span class="w-2 h-2 rounded-full bg-rose-400"></span> Public view · report storage unavailable';
-    const gpSel=document.getElementById('delayGpFilter');
-    if(gpSel)gpSel.innerHTML='<option value="ALL">All GPs</option>'+GP_NAMES.map(gp=>`<option value="${gp}">${gp}</option>`).join('');
-    renderAll();
+    loadRange().catch(error => showToast(error.message));
   }
 
   window.getEnrichedRows = function(dateKey) {
@@ -251,9 +258,18 @@
   }
   function openDailyEntry() {
     if(!requireLogin())return;
-    const date=document.getElementById('entryDate'); date.min=START_DATE; date.max=todayISO();
-    date.value=CURRENT_DATE?fromDisplayDate(CURRENT_DATE):todayISO();
-    drawEntryRows(currentRows()); showModal('dailyEntryModal');
+    const today=todayISO(), date=document.getElementById('entryDate');
+    date.min=START_DATE; date.max=today<START_DATE?START_DATE:today;
+    const entryISO=today<START_DATE?START_DATE:(CURRENT_DATE&&fromDisplayDate(CURRENT_DATE)>=START_DATE?fromDisplayDate(CURRENT_DATE):today);
+    date.value=entryISO;
+    const entryDateDisplay=toDisplayDate(entryISO);
+    drawEntryRows(APP_DATA?.byDate?.[entryDateDisplay] || GP_NAMES.map(emptyRow));
+    const saveButton=document.getElementById('saveDaily');
+    saveButton.disabled=today<START_DATE;
+    saveButton.classList.toggle('opacity-50',today<START_DATE);
+    saveButton.title=today<START_DATE?'New report entry opens on 05 Dec 2026.':'Save daily report';
+    document.getElementById('importMessage').textContent=today<START_DATE?'New report entry opens on 05 Dec 2026; the historical archive is read-only.':'';
+    showModal('dailyEntryModal');
   }
   window.openDailyEntryFromNav = openDailyEntry;
   async function saveReport(date,rows) {
@@ -310,6 +326,7 @@
   async function init() {
     ensureStylesAndControls();
     const today=todayISO();
+    try { await loadStaticArchive(); } catch (error) { console.warn('Static archive could not be loaded:',error.message); }
     document.getElementById('loginForm').addEventListener('submit',async e=>{
       e.preventDefault();const error=document.getElementById('loginError');error.classList.add('hidden');
       try{const result=await api('auth-login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})});document.getElementById('loginPin').value='';await setAuthenticated(result.username);}
@@ -329,15 +346,15 @@
     document.getElementById('saveDaily').addEventListener('click',async()=>{try{const date=document.getElementById('entryDate').value;if(!date)throw new Error('Select a report date.');await saveReport(date,readEntryRows());closeModal('dailyEntryModal');showToast('Daily report saved securely.');}catch(e){showToast(e.message);}});
     document.querySelectorAll('[data-close]').forEach(btn=>btn.addEventListener('click',()=>closeModal(btn.dataset.close)));
     document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('#dailyEntryModal,#targetModal,#pinModal,#offlineModal').forEach(el=>closeModal(el.id));});
-    document.getElementById('rangeStart').max=today < START_DATE ? START_DATE : today;
-    document.getElementById('rangeEnd').max=today < START_DATE ? START_DATE : today;
+    document.getElementById('rangeStart').max=today < ARCHIVE_START_DATE ? ARCHIVE_START_DATE : today;
+    document.getElementById('rangeEnd').max=today < ARCHIVE_START_DATE ? ARCHIVE_START_DATE : today;
     document.getElementById('closeLoginModal').addEventListener('click',()=>closeModal('loginModal'));
     document.getElementById('loginModal').addEventListener('click',e=>{if(e.target.id==='loginModal')closeModal('loginModal');});
     try {
       const session=await api('auth-session');
       if(session.authenticated) await setAuthenticated(session.username);
       else await loadRange();
-    } catch (_) { renderPublicUnavailable(); }
+    } catch (_) { loggedIn=false; await loadRange(); }
   }
   init().catch(err=>{const p=document.getElementById('loginError');if(p){p.textContent=err.message;p.classList.remove('hidden');}});
 })();

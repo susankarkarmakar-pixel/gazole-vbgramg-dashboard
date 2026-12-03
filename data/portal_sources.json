@@ -1,0 +1,119 @@
+{
+  "block": {
+    "state_name": "WEST BENGAL",
+    "state_code": "32",
+    "district_name": "MALDAH",
+    "district_code": "3209",
+    "block_name": "GAZOLE",
+    "block_code": "3209009",
+    "fin_year": "2026-2027"
+  },
+  "gpCanonicalNames": [
+    "ALAL",
+    "BABUPUR",
+    "BAIRGACHHI-I",
+    "BAIRGACHHI-II",
+    "CHAKNAGAR",
+    "DEOTALA",
+    "GAZOLE-I",
+    "GAZOLE-II",
+    "KARKACH",
+    "MAJHRA",
+    "PANDUA",
+    "RANIGANJ-I",
+    "RANIGANJ-II",
+    "SAHAJADPUR",
+    "SALAIDANGA"
+  ],
+  "gpAliases": {
+    "ALAL": "ALAL",
+    "BABUPUR": "BABUPUR",
+    "BAIRGACHHI-I": "BAIRGACHHI-I",
+    "BAIRGACHHI - I": "BAIRGACHHI-I",
+    "BAIRGACHHI I": "BAIRGACHHI-I",
+    "BAIRGACHHI 1": "BAIRGACHHI-I",
+    "BAIRGACHHI-II": "BAIRGACHHI-II",
+    "BAIRGACHHI - II": "BAIRGACHHI-II",
+    "BAIRGACHHI II": "BAIRGACHHI-II",
+    "BAIRGACHHI 2": "BAIRGACHHI-II",
+    "CHAKNAGAR": "CHAKNAGAR",
+    "DEOTALA": "DEOTALA",
+    "GAZOLE-I": "GAZOLE-I",
+    "GAZOLE - I": "GAZOLE-I",
+    "GAZOLE I": "GAZOLE-I",
+    "GAZOLE 1": "GAZOLE-I",
+    "GAZOLE-II": "GAZOLE-II",
+    "GAZOLE - II": "GAZOLE-II",
+    "GAZOLE II": "GAZOLE-II",
+    "GAZOLE 2": "GAZOLE-II",
+    "KARKACH": "KARKACH",
+    "MAJHRA": "MAJHRA",
+    "PANDUA": "PANDUA",
+    "RANIGANJ-I": "RANIGANJ-I",
+    "RANIGANJ - I": "RANIGANJ-I",
+    "RANIGANJ I": "RANIGANJ-I",
+    "RANIGANJ 1": "RANIGANJ-I",
+    "RANIGANJ-II": "RANIGANJ-II",
+    "RANIGANJ - II": "RANIGANJ-II",
+    "RANIGANJ II": "RANIGANJ-II",
+    "RANIGANJ 2": "RANIGANJ-II",
+    "SAHAJADPUR": "SAHAJADPUR",
+    "SALAIDANGA": "SALAIDANGA"
+  },
+  "sources": [
+    {
+      "id": 1,
+      "key": "nmms_attendance",
+      "subject": "NMMS Daily Attendance",
+      "reportPosition": "Report 1, Row 17",
+      "urlType": "encrypted_payload",
+      "url": "https://vbgramgrep.dord.gov.in/vbgramg/NMMS_DailyAttendance.aspx?payload=fi6pASN_i1IsJdMsJPsH6wcUY9nPBRpd91SdGcaA32J5lNgPg2iNtAM0B6G-Nr-aT5TGCzP9U6-Mo9nSTO0KDnbGiR1Ct3sdERsFqS97-M15OLok1ZjedStdD94-PxY5gWZpLLQJJUYp4Ql1xRS2l43rM7rtF2oCGgHV1WV7xXlWGk_Vx6WdXMDCulv0soviSIY2W04nlsi69beym9n09s-tGPHuE2hbuChWnB39c4tzNlKynIa-QJrz03kwUgFoyxJ3Cm1puu92hY7AK4I-II2HJErYFOjC_PaaPWUt75J18zXLwrJR2T4jH_0IhfVmyqA2mo45NrVfHR4TaOJCyZF0Hi03ux-2b8IXd7Z03AA",
+      "enabled": true
+    },
+    {
+      "id": 2,
+      "key": "daily_running_works",
+      "subject": "Daily Running Works with Category",
+      "reportPosition": "13 & 7",
+      "urlType": "encrypted_payload",
+      "url": "https://vbgramgrep.dord.gov.in/VBGRAMG/dpc_sms_new.aspx?payload=L7YPPZrQSOLZbMorjYWGl0qFzqLYtgpePoHXTAG34P4rxCUIuRIUdvBz7DMlxtkHl3DM8LcPlFuHX9Ip2pELFXf_Au8CDpuXLEM8QeAj992mdRdDPZSy6keTIVPi49_kTkU0caBSJVluOzH_Rfdjh5GnOKfToyUNfISkVGbfemilf8G_zoLVLuz3LSqlFqMxt_ssEBW-NmlhuUClukQfNzMZZx19hBS6b-TKJenYC6o78waRBBF5A57dp5N1LDdWOI7GlAsvrtFIrtjbug4Gw2DJkk0EGnC6MnBYmxuGHD4",
+      "enabled": true
+    },
+    {
+      "id": 3,
+      "key": "all_pd_achieved",
+      "subject": "ALL PD Achieve till today",
+      "reportPosition": "Table 1 / 2",
+      "urlType": "static_block",
+      "url": "https://vbgramgrep.dord.gov.in/VBGRAMG/citizen_html/demregister.aspx?lflag=eng&page=B&state_name=WEST+BENGAL&state_code=32&district_name=MALDAH&district_code=3209&block_name=GAZOLE&block_code=3209009&fin_year=2026-2027&source=national&Digest=JmvmKapRWN2jH30SmA0/VQ",
+      "enabled": true
+    },
+    {
+      "id": 4,
+      "key": "pba_pd_achieved",
+      "subject": "PBA PD Achieve till today",
+      "reportPosition": "Table 1 / 2",
+      "urlType": "encrypted_payload",
+      "url": "https://vbgramgrep.dord.gov.in/vbgramg/ongo_comp_pds_wrk_rpt_new.aspx?payload=sVyPtT7S9pa6iNUkfIEFz0Lu9eyHs4M4_YocSEydLjC0nADx4enT_sK_bIzJLSuYP_SiTcS97jUceiosC7AvsYPYM6uvQNGPUfISkhmAolvwCNIF1XeN0CSPPPRRevfMi6-V3NzxdjLW6HWHKX5LQUOb8BO89HSYO3l8QkjawUUrkyVE5ggEIIgHys0q5LgIzl3acIVy6yuYRH_aH62yoVxOpHY3YFR7XSQ0W5mJy1REbbqaykcq0scFflsNXyN38kCTnxLgzLCbgZVDS0pUnWDeLgRLW5FrFiz7h92FX6Kg7VC470UH6IknjTXQSYIo",
+      "enabled": true
+    },
+    {
+      "id": 5,
+      "key": "daily_worker_pba",
+      "subject": "Daily Worker and PBA Worker",
+      "reportPosition": "18.0",
+      "urlType": "static_block",
+      "url": "https://vbgramgrep.dord.gov.in/VBGRAMG/dpc_sms_new.aspx?lflag=eng&page=b&Short_Name=WB&state_name=WEST+BENGAL&state_code=32&district_name=MALDAH&district_code=3209&block_name=GAZOLE&block_code=3209009&fin_year=2026-2027&dt=&EDepartment=ALL&wrkcat=ALL&worktype=ALL&Digest=6WomlrJHT4OUjynwwzs0Zw",
+      "enabled": true
+    },
+    {
+      "id": 6,
+      "key": "all_ongoing_works",
+      "subject": "All Ongoing Works",
+      "reportPosition": "Part 2  6",
+      "urlType": "state_drilldown",
+      "url": "https://vbgramgrep.dord.gov.in/VBGRAMG/dynamic_work_details.aspx?page=S&lflag=eng&state_name=WEST+BENGAL&state_code=32&fin_year=2026-2027&source=national&Digest=Om3Z2J84Nryldk761ZlDmg",
+      "enabled": true
+    }
+  ]
+}

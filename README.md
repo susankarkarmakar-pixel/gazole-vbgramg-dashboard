@@ -1,16 +1,19 @@
 # Gazole Development Block — VB-G RAM G BDO Command Center
 
-Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. Reporting is configured to begin **05 December 2026**. No report data is preloaded; reports must be entered or imported for each reporting date from that start date onward.
+Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. New report entry is configured to begin **05 December 2026**. A separate, read-only archive of historical snapshots from **07 November through 02 December 2026** has been restored from the original public repository history.
 
 ## What this version does
 
-- Keeps the dashboard and saved daily reports publicly viewable, with a date-range filter beginning 05.12.2026. The selected end date is used for the daily GP matrix; Excel export includes the selected day and every saved day in the chosen range.
+- Keeps the dashboard and saved daily reports publicly viewable, with a selectable date range beginning 07.11.2026. Archived snapshots remain read-only; new server reports may be entered from 05.12.2026 onward. The selected end date is used for the daily GP matrix; Excel export includes the selected day and every saved day in the chosen range.
+- Restores 17 historical daily snapshots, six official MIS source links, and a 57-scheme pending snapshot as on 02.12.2026. The live server reports overlay the archive for matching dates when storage is configured; the archive still displays if the API/storage is unavailable.
 - Shows an **Admin Login** option in the top-right corner. Only the authenticated admin can enter/import reports, change per-GP targets, or update the PIN; public visitors can view, print, and export reports.
 - Starts every GP with a **500 PD/day** target. The signed-in user can change targets by GP in the dashboard.
 - Supports direct daily data entry and `.xlsx`, `.xls`, or `.csv` import. Download the dashboard's Excel template to see the supported columns.
 - Stores PIN hashes, sessions, targets, and reports in Vercel KV/Upstash Redis—not in the GitHub repository. PINs are hashed with PBKDF2, login attempts are rate-limited, and the session cookie is HttpOnly, Secure, SameSite=Strict.
 
-The dashboard does **not** automatically sign in to or scrape the government SECURE portal. Authorized staff must enter portal figures manually or upload an official spreadsheet after signing in.
+The six restored source links open the official VB-G RAM G MIS portal at `vbgramgrep.dord.gov.in`. They are reference links only: the dashboard does **not** automatically sign in to, scrape, or synchronize the government SECURE/MIS portal. Authorized staff must enter portal figures manually or upload an official spreadsheet after signing in.
+
+Historical data and references are stored in `data/archive_report.json`, `data/portal_sources.json`, and `data/pending_schemes.json`. These are static, read-only repository files recovered from original commit `46ee07e`; they do not contain the admin PIN. Live report edits remain in KV/Upstash and are not committed to GitHub.
 
 ## Deploy on Vercel
 
@@ -30,7 +33,7 @@ Open the deployed site directly in a browser to view reports. Select **Admin Log
 
 ## Daily use
 
-1. Select a start and end date in the dashboard date-range controls. The first allowed date is 05.12.2026; future-dated reports cannot be saved.
+1. Select a start and end date in the dashboard date-range controls. Public viewing starts at 07.11.2026. New report entries start at 05.12.2026, and future-dated reports cannot be saved.
 2. Choose **Enter Daily Data** and enter one row for each of the 15 GPs, or download the Excel template, fill it in, and import it. Review imported rows before saving.
 3. Use **GP Targets** to update one or more per-GP daily targets. The default is 500 per GP per day.
 4. Use **Export Excel (.xlsx)** to export a selected-day sheet and a range sheet. Print/PDF and WhatsApp brief use the selected reporting day.
