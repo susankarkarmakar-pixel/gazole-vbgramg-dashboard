@@ -29,6 +29,18 @@ Historical data and references are stored in `data/archive_report.json`, `data/p
 
 Open the deployed site directly in a browser to view reports. Select **Admin Login** in the top-right corner to sign in for updates. Some third-party iframe/embedded browsers block secure session cookies, even when the deployment itself uses HTTPS.
 
+## Automated CI/CD with GitHub Actions
+
+The repository includes `.github/workflows/ci-cd.yml`. Every pull request targeting `main` runs JavaScript, JSON, asset, and configuration validation. Pull requests from the same repository also receive a Vercel preview deployment. Every push to `main`, plus manual `workflow_dispatch` runs, builds and deploys the production artifact to Vercel.
+
+Create these three **GitHub Actions secrets** under **Settings → Secrets and variables → Actions**:
+
+- `VERCEL_TOKEN`: a Vercel personal or team token with access to the project.
+- `VERCEL_ORG_ID`: the Vercel account or team ID from the project settings.
+- `VERCEL_PROJECT_ID`: the Vercel project ID from the project settings.
+
+The workflow uses Vercel's prebuilt deployment flow and does not copy `.env` values into GitHub. Keep `APP_INITIAL_PIN`, `SESSION_SECRET`, and KV/Upstash credentials configured only in the Vercel project Environment Variables. If GitHub Environments are enabled, configure `preview` and `production` protection rules to require approval before deployments.
+
 `.env.example` lists the variable names only. A local `.env` is ignored by Git, but for live deployment use Vercel's environment-variable settings.
 
 ## Daily use
