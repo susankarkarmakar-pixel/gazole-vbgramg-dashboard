@@ -20,7 +20,7 @@ function config() {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token || !process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
-    const error = new Error('Server setup is incomplete. Configure Vercel KV/Upstash REST, SESSION_SECRET (32+ characters), and APP_INITIAL_PIN in Vercel Environment Variables.');
+    const error = new Error('Server setup is incomplete. Configure Vercel KV/Upstash REST and SESSION_SECRET (32+ characters). APP_INITIAL_PIN is needed only for the first login.');
     error.status = 503;
     throw error;
   }
