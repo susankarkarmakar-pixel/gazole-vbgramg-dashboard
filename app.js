@@ -37,6 +37,22 @@
     if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
     return payload;
   };
+  const animateMetrics = root => {
+    document.querySelectorAll(`${root} .text-2xl, ${root} .text-xl`).forEach(el => {
+      const match = el.textContent.match(/-?[\d,]+(?:\.\d+)?/);
+      if (!match) return;
+      const target = Number(match[0].replace(/,/g,''));
+      if (!Number.isFinite(target)) return;
+      const prefix = el.textContent.slice(0, match.index), suffix = el.textContent.slice(match.index + match[0].length);
+      const started = performance.now();
+      const tick = now => { const progress = Math.min(1, (now - started) / 550); const eased = 1 - Math.pow(1 - progress, 3); el.textContent = `${prefix}${target % 1 ? (target * eased).toFixed(1) : Math.round(target * eased).toLocaleString('en-IN')}${suffix}`; if (progress < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  };
+  const setLoading = active => document.body.classList.toggle('is-loading', active);
+  const applySavedUi = () => { document.body.classList.toggle('theme-dim', localStorage.getItem('gazole-theme') === 'dim'); document.body.classList.toggle('presentation-mode', localStorage.getItem('gazole-presentation') === 'on'); };
+  const toggleTheme = () => { const next = document.body.classList.contains('theme-dim') ? 'light' : 'dim'; localStorage.setItem('gazole-theme', next); applySavedUi(); showToast(next === 'dim' ? 'Dim theme enabled.' : 'Light theme enabled.'); };
+  const togglePresentation = () => { const next = document.body.classList.contains('presentation-mode') ? 'off' : 'on'; localStorage.setItem('gazole-presentation', next); applySavedUi(); showToast(next === 'on' ? 'Presentation mode enabled.' : 'Presentation mode disabled.'); };
   async function loadStaticArchive() {
     const files = ['archive_report.json','portal_sources.json','pending_schemes.json'];
     const results = await Promise.all(files.map(async file => {
@@ -105,6 +121,7 @@
   }
 
   async function loadRange() {
+    setLoading(true);
     const today = todayISO();
     const start = document.getElementById('rangeStart')?.value || ARCHIVE_START_DATE;
     const end = document.getElementById('rangeEnd')?.value || today;
@@ -150,6 +167,9 @@
     const gpSel = document.getElementById('delayGpFilter');
     if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
     renderAll();
+    animateMetrics('#kpiGrid');
+    animateMetrics('#analyticsKpiGrid');
+    setLoading(false);
   }
 
   function renderPublicUnavailable() {
@@ -184,7 +204,7 @@
       { title:'AS/TS Pending', val:`${fmt(total('astsPending'))} works`, sub:`${fmt(total('astsEstPD'))} estimated PD`, accent:'border-l-rose-600' },
       { title:'Under SECURE', val:`${fmt(total('securePending'))} works`, sub:`${fmt(total('secureEstPD'))} estimated PD`, accent:'border-l-amber-500' }
     ];
-    document.getElementById('kpiGrid').innerHTML = cards.map(c => `<div class="bg-white rounded-xl border border-slate-200 border-l-4 ${c.accent} p-4 shadow-sm print-card"><div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${c.title}</div><div class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">${c.val}</div><div class="mt-0.5 text-xs text-slate-500 tabular-nums">${c.sub}</div></div>`).join('');
+    document.getElementById('kpiGrid').innerHTML = cards.map(c => `<div class="bg-white rounded-xl border border-slate-200 border-l-4 ${c.accent} p-4 shadow-sm print-card motion-card"><div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${c.title}</div><div class="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">${c.val}</div><div class="mt-0.5 text-xs text-slate-500 tabular-nums">${c.sub}</div></div>`).join('');
   };
 
   window.renderBlockTrendChart = function() {
@@ -411,6 +431,9 @@
 
   async function init() {
     ensureStylesAndControls();
+    applySavedUi();
+    document.getElementById('themeToggle')?.addEventListener('click', toggleTheme);
+    document.getElementById('presentationToggle')?.addEventListener('click', togglePresentation);
     const today=todayISO();
     try { await loadStaticArchive(); } catch (error) { console.warn('Static archive could not be loaded:',error.message); }
     document.getElementById('loginForm').addEventListener('submit',async e=>{

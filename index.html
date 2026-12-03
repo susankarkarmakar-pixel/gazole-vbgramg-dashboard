@@ -70,6 +70,8 @@
         <button onclick="window.print()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition">
           Print / PDF
         </button>
+        <button id="themeToggle" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition" title="Toggle visual theme">Theme</button>
+        <button id="presentationToggle" type="button" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition" title="Toggle presentation mode">Presentation</button>
         <div id="authActions" class="flex items-center gap-2 flex-wrap"></div>
       </div>
     </div>
@@ -162,7 +164,7 @@
             <h3 class="text-sm font-extrabold text-slate-900">15 Gram Panchayat Performance & Bottleneck Matrix</h3>
             <p class="text-xs text-slate-500">Click any column header to sort · Click any GP row to open full drill-down & WhatsApp reminder</p>
           </div>
-          <div class="flex items-center gap-2 flex-wrap no-print">
+          <div class="flex items-center gap-2 flex-wrap no-print sticky-filter-bar">
             <input id="gpSearch" type="text" placeholder="Search GP..." oninput="renderOverviewTable()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 w-36" />
             <select id="statusFilter" onchange="renderOverviewTable()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-semibold bg-white">
               <option value="all">All 15 GPs</option>
