@@ -20,6 +20,10 @@
   let analyticsAttendanceChartInst = null;
   let analyticsBacklogChartInst = null;
   let analyticsPipelineChartInst = null;
+  let analyticsQuadrantChartInst = null;
+  let analyticsCumulativeChartInst = null;
+  let analyticsFunnelChartInst = null;
+  let analyticsParetoChartInst = null;
 
   const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
@@ -235,6 +239,42 @@
     const buckets = [schemes.filter(s=>safeNum(s.daysPending)>15).length, schemes.filter(s=>safeNum(s.daysPending)>=8 && safeNum(s.daysPending)<=15).length, schemes.filter(s=>safeNum(s.daysPending)<8).length];
     destroy(analyticsPipelineChartInst);
     analyticsPipelineChartInst = new Chart(document.getElementById('analyticsPipelineChart'), { type:'doughnut', data:{labels:['Critical · 16+ days','Warning · 8–15 days','Fresh · 0–7 days'],datasets:[{data:buckets,backgroundColor:['#f43f5e','#f59e0b','#10b981'],borderWidth:0,hoverOffset:8}]}, options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{padding:16,usePointStyle:true,font:{size:11,weight:'600'}}},tooltip:{callbacks:{label:c=>` ${c.label}: ${c.raw} schemes`}}}} });
+
+    const heatmap = document.getElementById('analyticsHeatmap');
+    const heatDates = dates.slice(-14);
+    heatmap.innerHTML = `<div class="heatmap-grid" style="--heat-cols:${Math.max(heatDates.length,1)}"><div class="heatmap-corner">GP / Date</div>${heatDates.map(d=>`<div class="heatmap-date">${esc(d.slice(0,5))}</div>`).join('')}${rows.map(row=>`<div class="heatmap-label">${esc(row.gp)}</div>${heatDates.map(d=>{const rr=getEnrichedRows(d).find(x=>x.gp===row.gp)||row;const v=Math.min(Number(rr.dailyPct)||0,100);const cls=v<30?'heat-critical':v<60?'heat-warning':'heat-good';return `<button class="heat-cell ${cls}" title="${esc(row.gp)} · ${esc(d)} · ${v}%" onclick="openDrawer('${esc(row.gp)}')">${v.toFixed(0)}</button>`;}).join('')}`).join('')}</div><div class="heatmap-legend"><span><i class="heat-critical"></i>Critical &lt;30%</span><span><i class="heat-warning"></i>Moderate 30–59%</span><span><i class="heat-good"></i>On track ≥60%</span></div>`;
+
+    destroy(analyticsQuadrantChartInst);
+    analyticsQuadrantChartInst = new Chart(document.getElementById('analyticsQuadrantChart'), { type:'bubble', data:{datasets:rows.map(row=>({label:row.gp,data:[{x:Math.min(row.dailyPct,100),y:Math.min(row.nmmsPct,100),r:Math.max(5,Math.min(18,Math.sqrt(row.blockedPD||1)/10))}],backgroundColor:getStatusColor(row.dailyPct).bar+'cc',borderColor:getStatusColor(row.dailyPct).bar,borderWidth:1}))}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=rows[c.datasetIndex];return `${r.gp}: ${r.dailyPct}% delivery · ${r.nmmsPct}% attendance · ${fmt(r.blockedPD)} blocked PD`;}}}},scales:{x:{min:0,max:100,title:{display:true,text:'Daily delivery achievement %'}},y:{min:0,max:100,title:{display:true,text:'NMMS attendance %'}}}} });
+
+    const cumulative = dates.map(d => (APP_DATA.byDate[d]||[]).reduce((n,r)=>n+safeNum(r.pdAchieved),0));
+    const pbaCumulative = dates.map(d => (APP_DATA.byDate[d]||[]).reduce((n,r)=>n+safeNum(r.pdPBA),0));
+    destroy(analyticsCumulativeChartInst);
+    analyticsCumulativeChartInst = new Chart(document.getElementById('analyticsCumulativeChart'), {type:'line',data:{labels,datasets:[{label:'Cumulative PD',data:cumulative,borderColor:'#10b981',backgroundColor:'rgba(16,185,129,.12)',fill:true,tension:.3,borderWidth:3},{label:'PBA PD',data:pbaCumulative,borderColor:'#6366f1',backgroundColor:'rgba(99,102,241,.08)',fill:true,tension:.3,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#eef2f7'}},x:{grid:{display:false}}}}});
+
+    const pendingCount = schemes.length;
+    const startedEstimate = rows.reduce((n,r)=>n+safeNum(r.pbaRunning),0);
+    const funnelLabels = ['Pending register','AS/TS pending','Under SECURE','Sent for SAAP','Running PBA'];
+    const funnelValues = [pendingCount, sum('astsPending'), sum('securePending'), sum('saapCount'), startedEstimate];
+    destroy(analyticsFunnelChartInst);
+    analyticsFunnelChartInst = new Chart(document.getElementById('analyticsFunnelChart'), {type:'bar',data:{labels:funnelLabels,datasets:[{label:'Items',data:funnelValues,backgroundColor:['#0f172a','#f43f5e','#f59e0b','#8b5cf6','#10b981'],borderRadius:7,barThickness:24}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,grid:{color:'#eef2f7'}},y:{grid:{display:false}}}}});
+
+    const paretoTotal = backlog.reduce((n,r)=>n+r.blockedPD,0); let running=0;
+    const paretoPct = backlog.map(r=>{running+=r.blockedPD;return paretoTotal?+(running/paretoTotal*100).toFixed(1):0;});
+    destroy(analyticsParetoChartInst);
+    analyticsParetoChartInst = new Chart(document.getElementById('analyticsParetoChart'), {data:{labels:backlog.map(r=>r.gp),datasets:[{type:'bar',label:'Blocked PD',data:backlog.map(r=>r.blockedPD),backgroundColor:'#fb7185',borderRadius:5,yAxisID:'y'},{type:'line',label:'Cumulative %',data:paretoPct,borderColor:'#0f172a',backgroundColor:'#0f172a',pointRadius:3,tension:.25,yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#eef2f7'},title:{display:true,text:'Blocked PD'}},y1:{position:'right',min:0,max:100,grid:{drawOnChartArea:false},ticks:{callback:v=>`${v}%`},title:{display:true,text:'Cumulative share'}},x:{grid:{display:false}}}}});
+
+    const quality = [
+      ['NMMS > demand', rows.filter(r=>r.demand>0 && r.nmms>r.demand).length, 'rose'],
+      ['PBA > approved', rows.filter(r=>r.pbaApproved>0 && r.pbaOngoing>r.pbaApproved).length, 'amber'],
+      ['Zero PBA running', rows.filter(r=>r.pbaRunning===0).length, 'rose'],
+      ['Missing GP rows', Math.max(0, GP_NAMES.length-rows.length), 'slate'],
+      ['Critical delivery', rows.filter(r=>r.dailyPct<30).length, 'rose'],
+      ['Reports in range', dates.length, 'green']
+    ];
+    const qualityCount = quality.reduce((n,item)=>n+item[1],0);
+    document.getElementById('analyticsQualityBadge').textContent = qualityCount ? `${qualityCount} signals` : 'No issues found';
+    document.getElementById('analyticsQualityGrid').innerHTML = quality.map(([label,value,color])=>`<div class="quality-tile ${color}"><div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">${label}</div><div class="mt-1 text-xl font-extrabold text-slate-900">${fmt(value)}</div></div>`).join('');
 
     const priority = rows.map(row => ({...row, score:(100-Math.min(row.dailyPct,100)) + Math.min(row.blockedPD / 500, 40) + (row.demand && row.nmms/row.demand < .4 ? 20 : 0)})).sort((a,b)=>b.score-a.score).slice(0,6);
     document.getElementById('analyticsPriorityList').innerHTML = priority.map((r,i) => `<button onclick="openDrawer('${esc(r.gp)}')" class="priority-item"><span class="priority-rank">${i+1}</span><span class="min-w-0 flex-1 text-left"><strong>${esc(r.gp)}</strong><small>${r.dailyPct}% delivery · ${r.nmmsPct}% attendance</small></span><span class="text-right"><strong>${fmt(r.blockedPD)}</strong><small>blocked PD</small></span></button>`).join('');

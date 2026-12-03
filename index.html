@@ -219,6 +219,16 @@
         <div class="lg:col-span-5 analytics-card"><div class="analytics-card-head"><div><h3>Pending scheme mix</h3><p>Ageing profile of the recovered scheme register</p></div><span class="chart-badge violet">57 schemes</span></div><div class="h-[330px]"><canvas id="analyticsPipelineChart"></canvas></div></div>
       </div>
       <div class="analytics-card"><div class="analytics-card-head"><div><h3>Priority action queue</h3><p>Auto-ranked using delivery gap, attendance and blocked PD</p></div><span class="chart-badge slate">Live ranking</span></div><div id="analyticsPriorityList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div></div>
+      <div class="analytics-card"><div class="analytics-card-head"><div><h3>GP delivery heatmap</h3><p>Daily achievement percentage across the selected reporting range</p></div><span class="chart-badge blue">15 GPs × dates</span></div><div id="analyticsHeatmap" class="overflow-x-auto"></div></div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 analytics-card"><div class="analytics-card-head"><div><h3>Performance quadrant</h3><p>Delivery versus attendance; bubble size represents blocked PD</p></div><span class="chart-badge violet">Portfolio view</span></div><div class="h-[340px]"><canvas id="analyticsQuadrantChart"></canvas></div></div>
+        <div class="lg:col-span-5 analytics-card"><div class="analytics-card-head"><div><h3>Cumulative PD progress</h3><p>Block output trend with PBA contribution</p></div><span class="chart-badge green">Momentum</span></div><div class="h-[340px]"><canvas id="analyticsCumulativeChart"></canvas></div></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 analytics-card"><div class="analytics-card-head"><div><h3>Pipeline funnel</h3><p>Current operational flow from backlog to execution</p></div><span class="chart-badge amber">Flow</span></div><div class="h-[320px]"><canvas id="analyticsFunnelChart"></canvas></div></div>
+        <div class="lg:col-span-7 analytics-card"><div class="analytics-card-head"><div><h3>Backlog Pareto</h3><p>GP concentration of blocked persondays</p></div><span class="chart-badge rose">80/20 view</span></div><div class="h-[320px]"><canvas id="analyticsParetoChart"></canvas></div></div>
+      </div>
+      <div class="analytics-card"><div class="analytics-card-head"><div><h3>Data quality dashboard</h3><p>Validation signals detected in the selected report</p></div><span id="analyticsQualityBadge" class="chart-badge slate">Audit</span></div><div id="analyticsQualityGrid" class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3"></div></div>
     </section>
 
     <!-- TAB 3: SANCTION-TO-START DELAY TRACKER -->
