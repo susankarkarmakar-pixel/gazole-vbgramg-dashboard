@@ -33,8 +33,8 @@
 
   function ensureStylesAndControls() {
     const actions = document.getElementById('authActions');
-    if (actions) actions.innerHTML = `<span id="sessionBadge" class="text-[11px] text-emerald-200 font-semibold hidden"></span>
-      <button id="loginButton" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Sign in</button>
+    if (actions) actions.innerHTML = `<button id="adminLoginButton" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Admin Login</button>
+      <span id="sessionBadge" class="text-[11px] text-emerald-200 font-semibold hidden"></span>
       <button id="dailyEntryButton" class="hidden px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Enter Daily Data</button>
       <button id="targetButton" class="hidden px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">GP Targets</button>
       <button id="pinButton" class="hidden px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Change PIN</button>
@@ -49,20 +49,20 @@
         <label class="text-[10px] text-slate-300 font-semibold">To <input id="rangeEnd" type="date" min="${START_DATE}" value="${end}" class="ml-1 rounded px-1.5 py-1 text-slate-900 text-xs"></label>
         <button id="applyRange" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold">Apply range</button>`;
     }
-    const overlay = document.createElement('div');
-    overlay.id = 'authGate';
-    overlay.className = 'fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/95 p-4';
-    overlay.innerHTML = `<form id="loginForm" class="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl">
+    const loginModal = document.createElement('div');
+    loginModal.id = 'loginModal';
+    loginModal.className = 'hidden fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4';
+    loginModal.innerHTML = `<div class="relative w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl"><button id="closeLoginModal" type="button" class="absolute right-4 top-4 rounded px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100">Close</button><form id="loginForm" class="pt-2">
       <div class="text-xs font-extrabold uppercase tracking-widest text-emerald-700">Gazole BDO Command Center</div>
       <h2 class="mt-2 text-2xl font-extrabold text-slate-900">Official sign in</h2>
-      <p class="mt-2 text-sm text-slate-600">Authorized login required to view reports and update daily data.</p>
+      <p class="mt-2 text-sm text-slate-600">The public report stays open. Sign in only to enter data or manage GP targets and the PIN.</p>
       <label class="mt-5 block text-xs font-bold text-slate-700">Username<input id="loginUser" autocomplete="username" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" value="BDO.Gazole.Maldah"></label>
       <label class="mt-3 block text-xs font-bold text-slate-700">6-digit PIN<input id="loginPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="Enter PIN"></label>
       <p id="loginError" class="hidden mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"></p>
       <button class="mt-4 w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800">Sign in securely</button>
       <p class="mt-4 text-[11px] text-slate-500">Use only on the official HTTPS dashboard. Do not share your PIN.</p>
-    </form>`;
-    document.body.appendChild(overlay);
+    </form></div>`;
+    document.body.appendChild(loginModal);
     document.body.insertAdjacentHTML('beforeend', `
       <div id="dailyEntryModal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-slate-950/60 p-3 no-print"><div class="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div class="flex items-center justify-between bg-slate-900 px-5 py-4 text-white"><div><h2 class="font-extrabold">Daily GP Report Entry</h2><p class="text-xs text-slate-300">Enter official SECURE/portal figures for all Gram Panchayats</p></div><button data-close="dailyEntryModal" class="rounded bg-slate-700 px-3 py-1.5">Close</button></div>
@@ -76,17 +76,13 @@
 
   async function setAuthenticated(user) {
     loggedIn = true; currentUser = user || 'BDO.Gazole.Maldah';
-    document.getElementById('authGate').classList.add('hidden');
-    document.getElementById('loginButton').classList.add('hidden');
+    document.getElementById('loginModal').classList.add('hidden');
+    document.getElementById('adminLoginButton').classList.add('hidden');
+    document.getElementById('adminQuickActions')?.classList.remove('hidden');
     ['dailyEntryButton','targetButton','pinButton','logoutButton'].forEach(id => document.getElementById(id).classList.remove('hidden'));
     const badge = document.getElementById('sessionBadge'); badge.textContent = `Signed in: ${currentUser}`; badge.classList.remove('hidden');
     try { await loadRange(); }
-    catch (error) {
-      loggedIn = false;
-      document.getElementById('authGate').classList.remove('hidden');
-      const message = document.getElementById('loginError'); message.textContent = error.message; message.classList.remove('hidden');
-      throw error;
-    }
+    catch (error) { showToast(error.message); }
   }
 
   async function loadRange() {
@@ -119,9 +115,29 @@
     else notice.classList.add('hidden');
     PORTAL_SOURCES = { sources: [] }; PENDING_SCHEMES = [];
     const status = document.getElementById('syncStatusBadge');
-    status.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Protected server data · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
+    status.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Public daily report${loggedIn ? ` · Admin: ${esc(currentUser)}` : ''} · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
     const gpSel = document.getElementById('delayGpFilter');
     if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
+    renderAll();
+  }
+
+  function renderPublicUnavailable() {
+    const start = document.getElementById('rangeStart')?.value || START_DATE;
+    const end = document.getElementById('rangeEnd')?.value || (todayISO() < START_DATE ? START_DATE : todayISO());
+    activeRange = { from:start, to:end };
+    CURRENT_DATE = toDisplayDate(end);
+    targets = Object.fromEntries(GP_NAMES.map(gp => [gp,500]));
+    APP_DATA = { meta:{ blockName:'GAZOLE DEVELOPMENT BLOCK', districtName:'MALDA', schemeName:'VB-G RAM G', lastSyncedAt:new Date().toISOString() },
+      gpMaster:GP_NAMES.map(gp=>({gp,dailyTarget:500,target7d:500,target15d:500,pdBase:0})), dates:[CURRENT_DATE],
+      byDate:{[CURRENT_DATE]:GP_NAMES.map(emptyRow)}, syncLog:[], anomalies:[] };
+    PORTAL_SOURCES = { sources:[] }; PENDING_SCHEMES = [];
+    let notice=document.getElementById('emptyReportNotice');
+    if(!notice){notice=document.createElement('div');notice.id='emptyReportNotice';document.querySelector('main')?.prepend(notice);}
+    notice.className='mb-4 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900';
+    notice.textContent='The public report is open, but saved data is not available yet. Configure Vercel KV/Upstash to load and save official daily reports.';
+    document.getElementById('syncStatusBadge').innerHTML='<span class="w-2 h-2 rounded-full bg-rose-400"></span> Public view · report storage unavailable';
+    const gpSel=document.getElementById('delayGpFilter');
+    if(gpSel)gpSel.innerHTML='<option value="ALL">All GPs</option>'+GP_NAMES.map(gp=>`<option value="${gp}">${gp}</option>`).join('');
     renderAll();
   }
 
@@ -224,7 +240,7 @@
   function currentRows() { return APP_DATA?.byDate?.[CURRENT_DATE] || GP_NAMES.map(emptyRow); }
   function showModal(id) { const el=document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); }
   function closeModal(id) { const el=document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
-  function requireLogin() { if (!loggedIn) { document.getElementById('authGate').classList.remove('hidden'); return false; } return true; }
+  function requireLogin() { if (!loggedIn) { showToast('Admin sign-in is required to edit reports. Use Admin Login in the top-right.'); return false; } return true; }
 
   function drawEntryRows(rows) {
     document.getElementById('entryHead').innerHTML=`<tr><th class="p-2">Gram Panchayat</th>${FIELDS.map(([,label])=>`<th class="p-2">${label}</th>`).join('')}</tr>`;
@@ -296,18 +312,18 @@
     const today=todayISO();
     document.getElementById('loginForm').addEventListener('submit',async e=>{
       e.preventDefault();const error=document.getElementById('loginError');error.classList.add('hidden');
-      try{const result=await api('auth/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})});document.getElementById('loginPin').value='';await setAuthenticated(result.username);}
+      try{const result=await api('auth-login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})});document.getElementById('loginPin').value='';await setAuthenticated(result.username);}
       catch(err){error.textContent=err.message;error.classList.remove('hidden');}
     });
-    document.getElementById('loginButton').addEventListener('click',()=>document.getElementById('authGate').classList.remove('hidden'));
-    document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('auth/logout',{method:'POST',body:'{}'});}catch(_){}loggedIn=false;document.getElementById('authGate').classList.remove('hidden');document.getElementById('loginButton').classList.remove('hidden');['dailyEntryButton','targetButton','pinButton','logoutButton','sessionBadge'].forEach(id=>document.getElementById(id).classList.add('hidden'));});
+    document.getElementById('adminLoginButton').addEventListener('click',()=>{document.getElementById('loginError').classList.add('hidden');showModal('loginModal');});
+    document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('auth-logout',{method:'POST',body:'{}'});}catch(_){}loggedIn=false;currentUser='';document.getElementById('adminQuickActions')?.classList.add('hidden');document.getElementById('adminLoginButton').classList.remove('hidden');['dailyEntryButton','targetButton','pinButton','logoutButton','sessionBadge'].forEach(id=>document.getElementById(id).classList.add('hidden'));try{await loadRange();}catch(e){renderPublicUnavailable();}});
     document.getElementById('applyRange').addEventListener('click',async()=>{try{await loadRange();showToast('Daily report range updated.');}catch(e){showToast(e.message);}});
-    document.getElementById('btnRefresh').onclick=async()=>{try{await loadRange();showToast('Latest protected server data loaded.');}catch(e){showToast(e.message);}};
+    document.getElementById('btnRefresh').onclick=async()=>{try{await loadRange();showToast('Latest public daily report loaded.');}catch(e){renderPublicUnavailable();}};
     document.getElementById('dailyEntryButton').addEventListener('click',openDailyEntry);
     document.getElementById('targetButton').addEventListener('click',()=>{if(!requireLogin())return;document.getElementById('targetBody').innerHTML=GP_NAMES.map(gp=>`<label class="flex items-center justify-between gap-2 rounded border p-2 text-xs font-bold">${gp}<input type="number" min="0" max="100000" step="1" data-target-gp="${gp}" value="${safeNum(targets[gp]??500)}" class="w-28 rounded border px-2 py-1 text-right"></label>`).join('');showModal('targetModal');});
     document.getElementById('saveTargets').addEventListener('click',async()=>{try{const next=Object.fromEntries(GP_NAMES.map(gp=>[gp,safeNum(document.querySelector(`[data-target-gp="${gp}"]`).value)]));await api('targets',{method:'PUT',body:JSON.stringify({targets:next})});targets=next;await loadRange();closeModal('targetModal');showToast('Daily PD targets updated.');}catch(e){showToast(e.message);}});
     document.getElementById('pinButton').addEventListener('click',()=>{document.getElementById('pinError').classList.add('hidden');showModal('pinModal');});
-    document.getElementById('pinForm').addEventListener('submit',async e=>{e.preventDefault();const oldPin=document.getElementById('oldPin').value,newPin=document.getElementById('newPin').value;const p=document.getElementById('pinError');p.classList.add('hidden');if(newPin!==document.getElementById('confirmPin').value){p.textContent='New PIN confirmation does not match.';p.classList.remove('hidden');return;}try{await api('auth/change-pin',{method:'POST',body:JSON.stringify({oldPin,newPin})});closeModal('pinModal');e.target.reset();showToast('PIN changed. Sign in with your new PIN next time.');}catch(err){p.textContent=err.message;p.classList.remove('hidden');}});
+    document.getElementById('pinForm').addEventListener('submit',async e=>{e.preventDefault();const oldPin=document.getElementById('oldPin').value,newPin=document.getElementById('newPin').value;const p=document.getElementById('pinError');p.classList.add('hidden');if(newPin!==document.getElementById('confirmPin').value){p.textContent='New PIN confirmation does not match.';p.classList.remove('hidden');return;}try{await api('auth-change-pin',{method:'POST',body:JSON.stringify({oldPin,newPin})});closeModal('pinModal');e.target.reset();showToast('PIN changed. Sign in with your new PIN next time.');}catch(err){p.textContent=err.message;p.classList.remove('hidden');}});
     document.getElementById('templateDownload').addEventListener('click',downloadTemplate);
     document.getElementById('excelFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;const status=document.getElementById('importMessage');try{const rows=await importWorkbook(file);drawEntryRows(rows);status.textContent='Imported recognized GP rows. Review before saving.';}catch(err){status.textContent=err.message;}e.target.value='';});
     document.getElementById('saveDaily').addEventListener('click',async()=>{try{const date=document.getElementById('entryDate').value;if(!date)throw new Error('Select a report date.');await saveReport(date,readEntryRows());closeModal('dailyEntryModal');showToast('Daily report saved securely.');}catch(e){showToast(e.message);}});
@@ -315,10 +331,13 @@
     document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('#dailyEntryModal,#targetModal,#pinModal,#offlineModal').forEach(el=>closeModal(el.id));});
     document.getElementById('rangeStart').max=today < START_DATE ? START_DATE : today;
     document.getElementById('rangeEnd').max=today < START_DATE ? START_DATE : today;
+    document.getElementById('closeLoginModal').addEventListener('click',()=>closeModal('loginModal'));
+    document.getElementById('loginModal').addEventListener('click',e=>{if(e.target.id==='loginModal')closeModal('loginModal');});
     try {
-      const session=await api('auth/session');
+      const session=await api('auth-session');
       if(session.authenticated) await setAuthenticated(session.username);
-    } catch (_) { /* Login screen remains visible; configuration errors appear on submit. */ }
+      else await loadRange();
+    } catch (_) { renderPublicUnavailable(); }
   }
   init().catch(err=>{const p=document.getElementById('loginError');if(p){p.textContent=err.message;p.classList.remove('hidden');}});
 })();

@@ -149,11 +149,11 @@ module.exports = async function handler(req, res) {
     const parsed = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
     path = parsed.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
 
-    if (path === 'auth/session' && req.method === 'GET') {
+    if (path === 'auth-session' && req.method === 'GET') {
       config();
       return json(res, 200, { authenticated: verifySession(req), username: verifySession(req) ? USERNAME : null });
     }
-    if (path === 'auth/login' && req.method === 'POST') {
+    if (path === 'auth-login' && req.method === 'POST') {
       config();
       if (!checkSameOrigin(req)) return json(res, 403, { error: 'Request origin was not accepted.' });
       let attempts;
@@ -168,12 +168,12 @@ module.exports = async function handler(req, res) {
       setSessionCookie(res, makeSession());
       return json(res, 200, { authenticated: true, username: USERNAME });
     }
-    if (path === 'auth/logout' && req.method === 'POST') {
+    if (path === 'auth-logout' && req.method === 'POST') {
       if (!checkSameOrigin(req)) return json(res, 403, { error: 'Request origin was not accepted.' });
       clearSessionCookie(res);
       return json(res, 200, { ok: true });
     }
-    if (path === 'auth/change-pin' && req.method === 'POST') {
+    if (path === 'auth-change-pin' && req.method === 'POST') {
       if (!(await requireSession(req,res))) return;
       if (!checkSameOrigin(req)) return json(res, 403, { error: 'Request origin was not accepted.' });
       const attempts = await rateLimit(req, 'pin-change');
@@ -188,7 +188,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (path === 'reports' && req.method === 'GET') {
-      if (!(await requireSession(req,res))) return;
       const query = new URL(req.url, `https://${req.headers.host}`).searchParams;
       const from = query.get('from') || START_DATE; const to = query.get('to') || isoTodayIndia();
       if (!validDate(from) || !validDate(to) || from < START_DATE || from > to) return json(res, 400, { error: 'Select a valid date range beginning 05 Dec 2026.' });

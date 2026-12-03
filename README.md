@@ -4,8 +4,8 @@ Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. Rep
 
 ## What this version does
 
-- Provides a date-range filter for daily reports beginning 05.12.2026. The selected end date is used for the daily GP matrix; Excel export includes the selected day and every saved day in the chosen range.
-- Uses a protected server-side login for `BDO.Gazole.Maldah`, daily report entry, PIN updates, and target changes.
+- Keeps the dashboard and saved daily reports publicly viewable, with a date-range filter beginning 05.12.2026. The selected end date is used for the daily GP matrix; Excel export includes the selected day and every saved day in the chosen range.
+- Shows an **Admin Login** option in the top-right corner. Only the authenticated admin can enter/import reports, change per-GP targets, or update the PIN; public visitors can view, print, and export reports.
 - Starts every GP with a **500 PD/day** target. The signed-in user can change targets by GP in the dashboard.
 - Supports direct daily data entry and `.xlsx`, `.xls`, or `.csv` import. Download the dashboard's Excel template to see the supported columns.
 - Stores PIN hashes, sessions, targets, and reports in Vercel KV/Upstash Redis—not in the GitHub repository. PINs are hashed with PBKDF2, login attempts are rate-limited, and the session cookie is HttpOnly, Secure, SameSite=Strict.
@@ -24,7 +24,7 @@ The dashboard does **not** automatically sign in to or scrape the government SEC
 5. After the first successful login has initialized the server-side PIN hash, remove `APP_INITIAL_PIN` from Vercel Environment Variables and redeploy. Thereafter the stored PBKDF2 hash is the only PIN verifier.
 6. Back up the KV/Upstash database using that provider's backup/export facility. Reports are not written back to GitHub.
 
-Open the deployed site directly in a browser for sign-in and updates. Some third-party iframe/embedded browsers block secure session cookies, even when the deployment itself uses HTTPS.
+Open the deployed site directly in a browser to view reports. Select **Admin Login** in the top-right corner to sign in for updates. Some third-party iframe/embedded browsers block secure session cookies, even when the deployment itself uses HTTPS.
 
 `.env.example` lists the variable names only. A local `.env` is ignored by Git, but for live deployment use Vercel's environment-variable settings.
 
