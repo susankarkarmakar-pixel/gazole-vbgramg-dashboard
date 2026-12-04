@@ -189,6 +189,8 @@
     status.classList.toggle('text-amber-300',!apiAvailable);
     status.classList.toggle('text-emerald-300',apiAvailable);
     status.innerHTML = `<span class="w-2 h-2 rounded-full ${apiAvailable?'bg-emerald-400':'bg-amber-400'}"></span> ${apiAvailable?'Public daily report':'Read-only archive'}${loggedIn ? ` · Admin: ${esc(currentUser)}` : ''} · Range ${esc(toDisplayDate(start))}–${esc(toDisplayDate(end))}`;
+    const scopeLabel = document.getElementById('reportScopeLabel');
+    if (scopeLabel) scopeLabel.textContent = `${CURRENT_DATE} latest · ${toDisplayDate(start)} to ${toDisplayDate(end)}`;
     const gpSel = document.getElementById('delayGpFilter');
     if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
     renderAll();
@@ -197,6 +199,21 @@
     animateMetrics('#analyticsKpiGrid');
     setLoading(false);
   }
+
+  window.focusReportRange = function() {
+    document.getElementById('rangeControls')?.scrollIntoView({ behavior:'smooth', block:'center' });
+    document.getElementById('rangeStart')?.focus();
+  };
+  window.applyReportPreset = async function(preset) {
+    const startInput = document.getElementById('rangeStart');
+    const endInput = document.getElementById('rangeEnd');
+    if (!startInput || !endInput) return;
+    const dates = (ARCHIVE_DATA?.report?.dates || []).map(fromDisplayDate).sort();
+    const latest = dates[dates.length - 1] || todayISO();
+    if (preset === 'latest') { startInput.value = latest; endInput.value = latest; }
+    try { await loadRange(); showToast(preset === 'latest' ? 'Latest report selected.' : 'Report date range updated.'); }
+    catch (error) { showToast(error.message); }
+  };
 
   function renderPublicUnavailable() {
     loadRange().catch(error => showToast(error.message));
