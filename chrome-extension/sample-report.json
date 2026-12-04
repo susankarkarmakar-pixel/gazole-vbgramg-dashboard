@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "source": "NMMS Daily Attendance",
+  "reportDate": "02/12/2026",
+  "rows": [
+    {
+      "gp": "ALAL",
+      "works": 6,
+      "musterRolls": 66,
+      "persondays": 438,
+      "musterRollLinks": []
+    }
+  ]
+}

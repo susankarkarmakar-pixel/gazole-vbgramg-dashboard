@@ -6,7 +6,7 @@
   const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
   const FIELDS = [
     ['todayAch','PD today'], ['pdAchieved','Cumulative PD'], ['pdPBA','PD from PBA'],
-    ['pbaRunning','PBA running'], ['demand','PD demand'], ['nmms','NMMS attendance'],
+    ['pbaRunning','PBA running'], ['demand','PD demand'], ['nmms','NMMS attendance'], ['nmmsWorks','NMMS works'], ['nmmsMusterRolls','Muster rolls'],
     ['astsPending','AS/TS pending'], ['astsEstPD','AS/TS estimated PD'],
     ['securePending','SECURE pending'], ['secureEstPD','SECURE estimated PD'],
     ['saapCount','Sent for SAAP'], ['saapEstPD','SAAP estimated PD']
@@ -81,7 +81,7 @@
     }
   }
   window.refreshPortalSourceStatus = refreshPortalSourceStatus;
-  const emptyRow = gp => ({ gp, pdAchieved:0, pdPBA:0, schemesNonPBA:0, pbaRunning:0, demand:0, nmms:0, projPD:0,
+  const emptyRow = gp => ({ gp, pdAchieved:0, pdPBA:0, schemesNonPBA:0, pbaRunning:0, demand:0, nmms:0, nmmsWorks:0, nmmsMusterRolls:0, musterRollLinks:[], projPD:0,
     todayAch:0, pbaApproved:0, pbaOngoing:0, allOngoing:0, earthOngoing:0, earthEstPD:0, astsPending:0,
     astsEstPD:0, securePending:0, secureEstPD:0, saapCount:0, saapEstPD:0 });
 
@@ -125,7 +125,7 @@
     document.body.insertAdjacentHTML('beforeend', `
       <div id="dailyEntryModal" class="hidden fixed inset-0 z-[70] items-center justify-center bg-slate-950/60 p-3 no-print"><div class="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div class="flex items-center justify-between bg-slate-900 px-5 py-4 text-white"><div><h2 class="font-extrabold">Daily GP Report Entry</h2><p class="text-xs text-slate-300">Enter official SECURE/portal figures for all Gram Panchayats</p></div><button data-close="dailyEntryModal" class="rounded bg-slate-700 px-3 py-1.5">Close</button></div>
-        <div class="flex flex-wrap items-end gap-3 border-b p-4"><label class="text-xs font-bold">Report date<input id="entryDate" type="date" min="${START_DATE}" max="${todayISO()}" class="mt-1 block rounded border px-2 py-1.5"></label><button id="templateDownload" class="rounded bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800">Download Excel template</button><label class="rounded bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">Import Excel / CSV<input id="excelFile" type="file" accept=".xlsx,.xls,.csv" class="ml-2 max-w-52 text-[11px]"></label><span id="importMessage" class="text-xs text-slate-600"></span></div>
+        <div class="flex flex-wrap items-end gap-3 border-b p-4"><label class="text-xs font-bold">Report date<input id="entryDate" type="date" min="${START_DATE}" max="${todayISO()}" class="mt-1 block rounded border px-2 py-1.5"></label><button id="templateDownload" class="rounded bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800">Download Excel template</button><label class="rounded bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">Import Excel / CSV / MIS JSON<input id="excelFile" type="file" accept=".xlsx,.xls,.csv,.json,application/json" class="ml-2 max-w-52 text-[11px]"></label><span id="importMessage" class="text-xs text-slate-600"></span></div>
         <div class="flex-1 overflow-auto"><table class="w-full min-w-[1300px] border-collapse text-xs"><thead id="entryHead" class="sticky top-0 bg-slate-100 text-left text-slate-700"></thead><tbody id="entryBody" class="divide-y"></tbody></table></div>
         <div class="flex justify-between border-t bg-slate-50 p-4"><span class="text-[11px] text-slate-500">Data is saved to the authenticated server, not GitHub.</span><button id="saveDaily" class="rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">Save daily report</button></div>
       </div></div>
@@ -481,10 +481,31 @@
     securePending:['secure pending','under secure','under secure / estimate','secure schemes'], secureEstPD:['secure estimated pd','secure est pd','secure est pd (pd)'],
     saapCount:['sent for saap','saap count','saap'], saapEstPD:['saap estimated pd','saap est pd']
   };
+  function normalizeImportedRows(rows) {
+    const normalized = GP_NAMES.map(emptyRow), byGP = Object.fromEntries(normalized.map(row => [row.gp, row]));
+    for (const source of Array.isArray(rows) ? rows : []) {
+      const gp = String(source.gp || source.panchayat || source.gramPanchayat || '').trim().toUpperCase();
+      if (!byGP[gp]) continue;
+      const row = byGP[gp];
+      row.nmms = safeNum(source.persondays ?? source.persondaysGenerated ?? source.nmms);
+      row.nmmsWorks = safeNum(source.works ?? source.noOfWorks ?? source.nmmsWorks);
+      row.nmmsMusterRolls = safeNum(source.musterRolls ?? source.noOfMusterRolls ?? source.nmmsMusterRolls);
+      row.musterRollLinks = Array.isArray(source.musterRollLinks) ? source.musterRollLinks.filter(value => /^https:\/\//i.test(String(value))) : [];
+    }
+    return normalized;
+  }
   function importWorkbook(file) {
     return new Promise((resolve,reject)=>{
       const reader=new FileReader(); reader.onerror=()=>reject(new Error('Could not read the selected file.'));
       reader.onload=e=>{try{
+        if (/\.json$/i.test(file.name)) {
+          const payload = JSON.parse(new TextDecoder().decode(e.target.result));
+          const rows = payload.rows || payload.data || payload;
+          if (!Array.isArray(rows)) throw new Error('The JSON file must contain a rows array.');
+          window.__importedReportDate = String(payload.reportDate || '');
+          resolve(normalizeImportedRows(rows));
+          return;
+        }
         const book=XLSX.read(e.target.result,{type:'array'}), sheet=book.Sheets[book.SheetNames[0]], raw=XLSX.utils.sheet_to_json(sheet,{defval:''});
         if(!raw.length)throw new Error('The first sheet has no data rows.');
         const rows=GP_NAMES.map(emptyRow), byGP=Object.fromEntries(rows.map(r=>[r.gp,r]));
@@ -499,7 +520,7 @@
     });
   }
   function downloadTemplate() {
-    const data=GP_NAMES.map(gp=>({ 'Gram Panchayat':gp,'PD today':0,'Cumulative PD':0,'PD from PBA':0,'PBA running':0,'PD demand':0,'NMMS attendance':0,'AS/TS pending':0,'AS/TS estimated PD':0,'SECURE pending':0,'SECURE estimated PD':0,'Sent for SAAP':0,'SAAP estimated PD':0 }));
+    const data=GP_NAMES.map(gp=>({ 'Gram Panchayat':gp,'PD today':0,'Cumulative PD':0,'PD from PBA':0,'PBA running':0,'PD demand':0,'NMMS attendance':0,'NMMS works':0,'Muster rolls':0,'AS/TS pending':0,'AS/TS estimated PD':0,'SECURE pending':0,'SECURE estimated PD':0,'Sent for SAAP':0,'SAAP estimated PD':0 }));
     const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Daily Data'); XLSX.writeFile(wb,'Gazole_Daily_Data_Template.xlsx');
   }
 
@@ -538,7 +559,7 @@
     document.getElementById('pinButton').addEventListener('click',()=>{document.getElementById('pinError').classList.add('hidden');showModal('pinModal');});
     document.getElementById('pinForm').addEventListener('submit',async e=>{e.preventDefault();const oldPin=document.getElementById('oldPin').value,newPin=document.getElementById('newPin').value;const p=document.getElementById('pinError');p.classList.add('hidden');if(newPin!==document.getElementById('confirmPin').value){p.textContent='New PIN confirmation does not match.';p.classList.remove('hidden');return;}try{await api('auth-change-pin',{method:'POST',body:JSON.stringify({oldPin,newPin})});closeModal('pinModal');e.target.reset();showToast('PIN changed. Sign in with your new PIN next time.');}catch(err){p.textContent=err.message;p.classList.remove('hidden');}});
     document.getElementById('templateDownload').addEventListener('click',downloadTemplate);
-    document.getElementById('excelFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;const status=document.getElementById('importMessage');try{const rows=await importWorkbook(file);drawEntryRows(rows);status.textContent='Imported recognized GP rows. Review before saving.';}catch(err){status.textContent=err.message;}e.target.value='';});
+    document.getElementById('excelFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;const status=document.getElementById('importMessage');try{const rows=await importWorkbook(file);const imported=String(window.__importedReportDate||'').match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/);if(imported){const year=imported[3].length===2?`20${imported[3]}`:imported[3];const date=`${year}-${imported[2].padStart(2,'0')}-${imported[1].padStart(2,'0')}`;if(date>=START_DATE&&date<=todayISO())document.getElementById('entryDate').value=date;}drawEntryRows(rows);status.textContent='Imported recognized GP rows and NMMS details. Review before saving.';}catch(err){status.textContent=err.message;}e.target.value='';});
     document.getElementById('saveDaily').addEventListener('click',async()=>{try{const date=document.getElementById('entryDate').value;if(!date)throw new Error('Select a report date.');await saveReport(date,readEntryRows());closeModal('dailyEntryModal');showToast('Daily report saved securely.');}catch(e){showToast(e.message);}});
     document.querySelectorAll('[data-close]').forEach(btn=>btn.addEventListener('click',()=>closeModal(btn.dataset.close)));
     document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('#dailyEntryModal,#targetModal,#pinModal,#offlineModal').forEach(el=>closeModal(el.id));});

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Gazole MIS NMMS Collector",
+  "version": "1.0.0",
+  "description": "Collect GP-wise NMMS works, muster rolls, persondays, and muster-roll links from the official MIS report currently open in Chrome.",
+  "permissions": ["activeTab", "downloads"],
+  "host_permissions": ["https://vbgramgrep.dord.gov.in/vbgramg/*"],
+  "action": {
+    "default_title": "Collect NMMS MIS report",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://vbgramgrep.dord.gov.in/vbgramg/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

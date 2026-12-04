@@ -8,7 +8,7 @@ const USERNAME = 'BDO.Gazole.Maldah';
 const START_DATE = '2026-12-05';
 const ARCHIVE_START_DATE = '2026-11-07';
 const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
-const REPORT_FIELDS = ['todayAch','pdAchieved','pdPBA','schemesNonPBA','pbaRunning','demand','nmms','projPD','pbaApproved','pbaOngoing','allOngoing','earthOngoing','earthEstPD','astsPending','astsEstPD','securePending','secureEstPD','saapCount','saapEstPD'];
+const REPORT_FIELDS = ['todayAch','pdAchieved','pdPBA','schemesNonPBA','pbaRunning','demand','nmms','nmmsWorks','nmmsMusterRolls','projPD','pbaApproved','pbaOngoing','allOngoing','earthOngoing','earthEstPD','astsPending','astsEstPD','securePending','secureEstPD','saapCount','saapEstPD'];
 const PBKDF2_ITERATIONS = 310000;
 
 function json(res, status, value) {
@@ -136,6 +136,7 @@ function validateRows(rows) {
       if (!Number.isFinite(value) || value < 0 || value > 1000000000) return null;
       row[key] = Math.floor(value);
     }
+    row.musterRollLinks = Array.isArray(input.musterRollLinks) ? input.musterRollLinks.filter(value => /^https:\/\/vbgramgrep\.dord\.gov\.in\//i.test(String(value))).slice(0, 200) : [];
     byGP.set(input.gp, row);
   }
   if (GP_NAMES.some(gp => !byGP.has(gp))) return null;

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gazole MIS Collector</title>
+  <style>
+    body { width: 330px; margin: 0; padding: 16px; color: #0f172a; font: 13px/1.4 Arial, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 16px; }
+    p { color: #475569; margin: 4px 0 12px; }
+    button { border: 0; border-radius: 7px; padding: 9px 12px; color: #fff; background: #047857; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #1e3a8a; margin-left: 6px; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { min-height: 20px; margin-top: 12px; color: #475569; }
+    #preview { max-height: 220px; overflow: auto; white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; padding: 8px; font: 11px/1.35 monospace; }
+    .ok { color: #047857 !important; } .error { color: #be123c !important; }
+  </style>
+</head>
+<body>
+  <h1>Gazole MIS NMMS Collector</h1>
+  <p>Open the official NMMS report first, then collect the visible GP-wise table.</p>
+  <button id="collect">Collect current table</button><button id="download" class="secondary" disabled>Download JSON</button>
+  <div id="status">Waiting for the report page.</div>
+  <pre id="preview"></pre>
+  <script src="popup.js"></script>
+</body>
+</html>
