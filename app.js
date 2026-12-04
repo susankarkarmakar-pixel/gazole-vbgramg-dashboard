@@ -24,6 +24,7 @@
   let analyticsCumulativeChartInst = null;
   let analyticsFunnelChartInst = null;
   let analyticsParetoChartInst = null;
+  let analyticsMonthComparisonChartInst = null;
 
   const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
@@ -270,6 +271,21 @@
     const heatmap = document.getElementById('analyticsHeatmap');
     const heatDates = dates.slice(-14);
     heatmap.innerHTML = `<div class="heatmap-grid" style="--heat-cols:${Math.max(heatDates.length,1)}"><div class="heatmap-corner">GP / Date</div>${heatDates.map(d=>`<div class="heatmap-date">${esc(d.slice(0,5))}</div>`).join('')}${rows.map(row=>`<div class="heatmap-label">${esc(row.gp)}</div>${heatDates.map(d=>{const rr=getEnrichedRows(d).find(x=>x.gp===row.gp)||row;const v=Math.min(Number(rr.dailyPct)||0,100);const cls=v<30?'heat-critical':v<60?'heat-warning':'heat-good';return `<button class="heat-cell ${cls}" title="${esc(row.gp)} · ${esc(d)} · ${v}%" onclick="openDrawer('${esc(row.gp)}')">${v.toFixed(0)}</button>`;}).join('')}`).join('')}</div><div class="heatmap-legend"><span><i class="heat-critical"></i>Critical &lt;30%</span><span><i class="heat-warning"></i>Moderate 30–59%</span><span><i class="heat-good"></i>On track ≥60%</span></div>`;
+
+    const monthSourceDates = dates.length ? dates : (APP_DATA.dates || []);
+    const monthKeys = [...new Set(monthSourceDates.map(d => fromDisplayDate(d).slice(0,7)))].sort().slice(-2);
+    const monthStats = monthKeys.map(month => {
+      const stats = Object.fromEntries(GP_NAMES.map(gp => [gp, { achieved:0, target:0 }]));
+      monthSourceDates.filter(d => fromDisplayDate(d).startsWith(month)).forEach(d => getEnrichedRows(d).forEach(row => { stats[row.gp].achieved += safeNum(row.todayAch); stats[row.gp].target += safeNum(row.dailyTarget); }));
+      return { month, values: Object.fromEntries(GP_NAMES.map(gp => [gp, stats[gp].target ? +(stats[gp].achieved / stats[gp].target * 100).toFixed(1) : 0])) };
+    });
+    const latestStats = monthStats[monthStats.length - 1]?.values || {};
+    const monthGPs = GP_NAMES.slice().sort((a,b) => (latestStats[b] || 0) - (latestStats[a] || 0));
+    const monthLabel = month => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month:'short', year:'numeric', timeZone:'UTC' });
+    destroy(analyticsMonthComparisonChartInst);
+    analyticsMonthComparisonChartInst = new Chart(document.getElementById('analyticsMonthComparisonChart'), { type:'bar', data:{labels:monthGPs,datasets:monthStats.map((item,index)=>({label:monthLabel(item.month),data:monthGPs.map(gp=>item.values[gp] || 0),backgroundColor:index===0?'#94a3b8':'#0f766e',borderColor:index===0?'#64748b':'#115e59',borderWidth:1,borderRadius:5,barThickness:14}))}, options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${c.raw}% achievement`}}},scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>`${v}%`},grid:{color:'#eef2f7'},title:{display:true,text:'Monthly target achievement'}},x:{grid:{display:false},ticks:{font:{size:10,weight:'600'},maxRotation:45,minRotation:35}}}} });
+    const monthBadge = document.getElementById('analyticsMonthBadge');
+    if (monthBadge) monthBadge.textContent = monthKeys.length === 2 ? `${monthLabel(monthKeys[0])} vs ${monthLabel(monthKeys[1])}` : 'Need 2 months';
 
     destroy(analyticsQuadrantChartInst);
     analyticsQuadrantChartInst = new Chart(document.getElementById('analyticsQuadrantChart'), { type:'bubble', data:{datasets:rows.map(row=>({label:row.gp,data:[{x:Math.min(row.dailyPct,100),y:Math.min(row.nmmsPct,100),r:Math.max(5,Math.min(18,Math.sqrt(row.blockedPD||1)/10))}],backgroundColor:getStatusColor(row.dailyPct).bar+'cc',borderColor:getStatusColor(row.dailyPct).bar,borderWidth:1}))}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=rows[c.datasetIndex];return `${r.gp}: ${r.dailyPct}% delivery · ${r.nmmsPct}% attendance · ${fmt(r.blockedPD)} blocked PD`;}}}},scales:{x:{min:0,max:100,title:{display:true,text:'Daily delivery achievement %'}},y:{min:0,max:100,title:{display:true,text:'NMMS attendance %'}}}} });
