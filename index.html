@@ -342,7 +342,8 @@
           <div class="p-4 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
             <div>
               <h3 class="text-sm font-extrabold text-slate-900">Official MIS Portal Links</h3>
-              <p class="text-xs text-slate-500">Six recovered links to the official West Bengal VB-G RAM G MIS portal. These are references only; reports are not automatically synced.</p>
+              <p class="text-xs text-slate-500">Verified links from the official West Bengal VB-G RAM G source manifest. The status check never bypasses portal authentication or downloads report data.</p>
+              <button type="button" onclick="refreshPortalSourceStatus()" class="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100">Check links again</button>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -353,6 +354,7 @@
                   <th class="px-3 py-2.5">Report Parameter</th>
                   <th class="px-3 py-2.5">Position</th>
                   <th class="px-3 py-2.5">Fetch Mode</th>
+                  <th class="px-3 py-2.5">Portal Status</th>
                   <th class="px-3 py-2.5 text-center">Official Link</th>
                 </tr>
               </thead>
@@ -1034,19 +1036,30 @@
     // TAB 4: OFFICIAL MIS SOURCES & DATA AUDIT
     function renderAutomationTab() {
       const sources = (PORTAL_SOURCES && PORTAL_SOURCES.sources) ? PORTAL_SOURCES.sources : [];
+      const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+      const checks = Object.fromEntries((window.PORTAL_SOURCE_CHECKS || []).map(check => [check.id, check]));
+      const statusMeta = check => {
+        if (!check) return { label: 'Not checked', classes: 'bg-slate-100 text-slate-600', detail: 'Waiting for source check' };
+        if (check.status === 'reachable') return { label: 'Reachable', classes: 'bg-emerald-100 text-emerald-800', detail: `HTTP ${check.httpStatus}` };
+        if (check.status === 'unauthorized') return { label: 'Login required', classes: 'bg-amber-100 text-amber-800', detail: `HTTP ${check.httpStatus}` };
+        if (check.status === 'timeout') return { label: 'Timed out', classes: 'bg-rose-100 text-rose-800', detail: '8 second limit' };
+        return { label: 'Unavailable', classes: 'bg-rose-100 text-rose-800', detail: check.httpStatus ? `HTTP ${check.httpStatus}` : 'Network error' };
+      };
       document.getElementById('portalSourcesBody').innerHTML = sources.map(s => {
         const badge = s.urlType === 'static_block'
           ? 'bg-emerald-100 text-emerald-800'
           : s.urlType === 'state_drilldown'
           ? 'bg-blue-100 text-blue-800'
           : 'bg-amber-100 text-amber-800';
+        const status = statusMeta(checks[s.id]);
         return `
           <tr class="hover:bg-slate-50">
-            <td class="px-3 py-2.5 font-bold text-slate-500">${s.id}</td>
-            <td class="px-3 py-2.5 font-bold text-slate-900">${s.subject}</td>
-            <td class="px-3 py-2.5 text-slate-600">${s.reportPosition}</td>
-            <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${s.urlType.replace('_',' ')}</span></td>
-            <td class="px-3 py-2.5 text-center"><a href="${s.url}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline font-bold">Open MIS ↗</a></td>
+            <td class="px-3 py-2.5 font-bold text-slate-500">${escapeHtml(s.id)}</td>
+            <td class="px-3 py-2.5 font-bold text-slate-900">${escapeHtml(s.subject)}</td>
+            <td class="px-3 py-2.5 text-slate-600">${escapeHtml(s.reportPosition)}</td>
+            <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${escapeHtml(s.urlType.replace('_',' '))}</span></td>
+            <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${status.classes}">${status.label}</span><div class="mt-1 text-[10px] text-slate-500">${status.detail}</div></td>
+            <td class="px-3 py-2.5 text-center"><a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline font-bold">Open MIS ↗</a></td>
           </tr>`;
       }).join('');
 
@@ -1063,8 +1076,9 @@
         </div>
         <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div class="text-xs font-bold text-slate-900">MIS portal references</div>
-          <div class="mt-1 text-[11px] text-slate-600">${sources.length} official links · open them to view the relevant MIS reports.</div>
-          <div class="mt-1 text-[10px] text-slate-500">Portal access and data entry remain manual; this dashboard does not scrape or sync the portal.</div>
+          <div class="mt-1 text-[11px] text-slate-600">${sources.length} official links · ${Object.keys(checks).length ? `${Object.values(checks).filter(check => check.status === 'reachable').length} reachable` : 'status not checked yet'}.</div>
+          <div class="mt-1 text-[10px] text-slate-500">Last checked: ${escapeHtml(window.PORTAL_SOURCE_CHECKED_AT ? new Date(window.PORTAL_SOURCE_CHECKED_AT).toLocaleString('en-IN') : 'not checked')}.</div>
+          <div class="mt-1 text-[10px] text-slate-500">${escapeHtml(window.PORTAL_SOURCE_ERROR || 'A login-required result means the official portal is responding but requires an authorized browser session.')}</div>
         </div>
         <div class="rounded-lg border ${storageAvailable?'border-emerald-200 bg-emerald-50':'border-amber-200 bg-amber-50'} p-3">
           <div class="text-xs font-bold ${storageAvailable?'text-emerald-900':'text-amber-950'}">${storageAvailable?'Live storage connected':'Live storage unavailable'}</div>

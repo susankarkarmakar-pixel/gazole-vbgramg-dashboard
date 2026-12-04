@@ -1,4 +1,6 @@
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { promisify } = require('node:util');
 const pbkdf2 = promisify(crypto.pbkdf2);
 
@@ -144,6 +146,34 @@ async function requireSession(req, res) {
   return true;
 }
 
+function portalManifest() {
+  const manifestPath = path.join(process.cwd(), 'data', 'portal_sources.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const sources = Array.isArray(manifest.sources) ? manifest.sources : [];
+  if (!sources.length || sources.some(source => !source || !/^https:\/\/vbgramgrep\.dord\.gov\.in\//i.test(String(source.url || '')))) {
+    const error = new Error('The official MIS source manifest is invalid.');
+    error.status = 500;
+    throw error;
+  }
+  return { ...manifest, sources };
+}
+
+async function inspectPortalSource(source) {
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(source.url, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': 'Gazole-BDO-Dashboard-Source-Check/1.0' },
+      signal: AbortSignal.timeout(8000)
+    });
+    const status = response.status === 401 || response.status === 403 ? 'unauthorized' : response.ok ? 'reachable' : 'http_error';
+    return { id: source.id, status, httpStatus: response.status, checkedAt: new Date().toISOString(), durationMs: Date.now() - startedAt };
+  } catch (error) {
+    return { id: source.id, status: error.name === 'TimeoutError' ? 'timeout' : 'unreachable', httpStatus: null, checkedAt: new Date().toISOString(), durationMs: Date.now() - startedAt };
+  }
+}
+
 module.exports = async function handler(req, res) {
   let path;
   try {
@@ -197,6 +227,11 @@ module.exports = async function handler(req, res) {
       const storedTargets = savedTargets ? (typeof savedTargets === 'string' ? JSON.parse(savedTargets) : savedTargets) : {};
       const byDate = Object.fromEntries(Object.entries(reports).filter(([date]) => date >= from && date <= to));
       return json(res, 200, { dates:Object.keys(byDate).sort(), byDate, targets:Object.fromEntries(GP_NAMES.map(gp=>[gp,Number(storedTargets[gp] ?? 500)])), updatedAt:updatedAt || null });
+    }
+    if (path === 'portal-sources' && req.method === 'GET') {
+      const manifest = portalManifest();
+      const checks = await Promise.all(manifest.sources.filter(source => source.enabled !== false).map(inspectPortalSource));
+      return json(res, 200, { block: manifest.block, checkedAt: new Date().toISOString(), sources: manifest.sources, checks });
     }
     if (path === 'reports' && req.method === 'POST') {
       if (!(await requireSession(req,res))) return;

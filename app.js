@@ -25,6 +25,7 @@
   let analyticsFunnelChartInst = null;
   let analyticsParetoChartInst = null;
   let analyticsMonthComparisonChartInst = null;
+  let portalStatusLoading = false;
 
   const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toDisplayDate = iso => { const [y,m,d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
@@ -63,6 +64,23 @@
     }));
     ARCHIVE_DATA = { report:results[0], sources:results[1], pending:results[2] };
   }
+  async function refreshPortalSourceStatus() {
+    if (portalStatusLoading) return;
+    portalStatusLoading = true;
+    try {
+      const result = await api('portal-sources');
+      PORTAL_SOURCES = { ...(PORTAL_SOURCES || {}), block: result.block, sources: result.sources || [] };
+      window.PORTAL_SOURCE_CHECKS = result.checks || [];
+      window.PORTAL_SOURCE_CHECKED_AT = result.checkedAt || null;
+      if (typeof renderAutomationTab === 'function') renderAutomationTab();
+    } catch (error) {
+      window.PORTAL_SOURCE_ERROR = error.message;
+      if (typeof renderAutomationTab === 'function') renderAutomationTab();
+    } finally {
+      portalStatusLoading = false;
+    }
+  }
+  window.refreshPortalSourceStatus = refreshPortalSourceStatus;
   const emptyRow = gp => ({ gp, pdAchieved:0, pdPBA:0, schemesNonPBA:0, pbaRunning:0, demand:0, nmms:0, projPD:0,
     todayAch:0, pbaApproved:0, pbaOngoing:0, allOngoing:0, earthOngoing:0, earthEstPD:0, astsPending:0,
     astsEstPD:0, securePending:0, secureEstPD:0, saapCount:0, saapEstPD:0 });
@@ -165,6 +183,7 @@
     if (messages.length) { notice.textContent=messages.join(' '); notice.classList.remove('hidden'); }
     else notice.classList.add('hidden');
     PORTAL_SOURCES = ARCHIVE_DATA?.sources || { sources:[] };
+    window.PORTAL_SOURCE_ERROR = null;
     PENDING_SCHEMES = ARCHIVE_DATA?.pending || { asOnDate:'', schemes:[] };
     const status = document.getElementById('syncStatusBadge');
     status.classList.toggle('text-amber-300',!apiAvailable);
@@ -173,6 +192,7 @@
     const gpSel = document.getElementById('delayGpFilter');
     if (gpSel) gpSel.innerHTML = '<option value="ALL">All GPs</option>' + GP_NAMES.map(gp => `<option value="${gp}">${gp}</option>`).join('');
     renderAll();
+    refreshPortalSourceStatus();
     animateMetrics('#kpiGrid');
     animateMetrics('#analyticsKpiGrid');
     setLoading(false);

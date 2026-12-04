@@ -11,7 +11,7 @@ Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. New
 - Supports direct daily data entry and `.xlsx`, `.xls`, or `.csv` import. Download the dashboard's Excel template to see the supported columns.
 - Stores PIN hashes, sessions, targets, and reports in Vercel KV/Upstash Redis—not in the GitHub repository. PINs are hashed with PBKDF2, login attempts are rate-limited, and the session cookie is HttpOnly, Secure, SameSite=Strict.
 
-The six restored source links open the official VB-G RAM G MIS portal at `vbgramgrep.dord.gov.in`. They are reference links only: the dashboard does **not** automatically sign in to, scrape, or synchronize the government SECURE/MIS portal. Authorized staff must enter portal figures manually or upload an official spreadsheet after signing in.
+The six restored source links open the official VB-G RAM G MIS portal at `vbgramgrep.dord.gov.in`. The MIS Sources tab now checks each configured official URL server-side and labels it as reachable, login-required, unavailable, or timed out. This is a connectivity/manifest check only: the dashboard does **not** automatically sign in to, bypass encrypted payloads, scrape, or synchronize protected government reports. Authorized staff must open the portal in an approved session and enter figures manually or upload an official spreadsheet after signing in.
 
 Historical data and references are stored in `data/archive_report.json`, `data/portal_sources.json`, and `data/pending_schemes.json`. These are static, read-only repository files recovered from original commit `46ee07e`; they do not contain the admin PIN. Live report edits remain in KV/Upstash and are not committed to GitHub.
 
