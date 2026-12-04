@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -69,6 +70,9 @@
 
         <button onclick="window.print()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition">
           Print / PDF
+        </button>
+        <button onclick="downloadPdfReport()" class="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">
+          Download PDF
         </button>
         <button id="themeToggle" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition" title="Toggle visual theme">Theme</button>
         <button id="presentationToggle" type="button" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition" title="Toggle presentation mode">Presentation</button>
@@ -320,9 +324,9 @@
                 <div class="text-xs font-extrabold text-blue-900">Multi-Sheet Excel (.xlsx)</div>
                 <div class="text-[11px] text-blue-700 mt-1">Exact 3-Table Joint BDO Report format (Daily PD, Pipeline, SAAP) with verified totals.</div>
               </button>
-              <button onclick="window.print()" class="p-3.5 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 text-left transition">
-                <div class="text-xs font-extrabold text-slate-900">A4 Landscape PDF Brief</div>
-                <div class="text-[11px] text-slate-600 mt-1">Print-ready colour-coded block review report for DM / BDO meetings.</div>
+              <button onclick="downloadPdfReport()" class="p-3.5 rounded-xl border-2 border-rose-200 bg-rose-50 hover:bg-rose-100 text-left transition">
+                <div class="text-xs font-extrabold text-rose-900">Download Dashboard PDF</div>
+                <div class="text-[11px] text-rose-700 mt-1">Download the current dashboard view with KPI cards, charts and the selected report matrix.</div>
               </button>
             </div>
           </div>

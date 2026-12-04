@@ -337,6 +337,31 @@
     showToast('Daily date-range Excel report exported.');
   };
 
+  window.downloadPdfReport = async function() {
+    if (!window.html2pdf) { showToast('PDF engine is still loading. Opening print-to-PDF instead.'); window.print(); return; }
+    const active = Array.from(document.querySelectorAll('main>section')).find(section => !section.classList.contains('hidden'));
+    if (!active) { showToast('Open a dashboard report tab before exporting PDF.'); return; }
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:fixed;left:-10000px;top:0;width:1120px;background:#fff;color:#0f172a;padding:24px;z-index:-1;';
+    const heading = document.createElement('div');
+    heading.innerHTML = `<div style="font:800 20px Inter,Arial,sans-serif;color:#0f4c5c;">Gazole Development Block — BDO Command Center</div><div style="font:600 11px Inter,Arial,sans-serif;color:#64748b;margin:4px 0 16px;">VB-G RAM G · Selected report: ${esc(typeof CURRENT_DATE !== 'undefined' ? CURRENT_DATE : '')}</div>`;
+    wrapper.appendChild(heading);
+    const clone = active.cloneNode(true);
+    clone.classList.remove('hidden');
+    clone.querySelectorAll('.no-print,.no-presentation,button,input,select,textarea').forEach(el => el.remove());
+    clone.querySelectorAll('.sticky,.sticky-filter-bar').forEach(el => { el.style.position = 'static'; el.style.top = 'auto'; });
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+    showToast('Preparing PDF download…');
+    const date = typeof CURRENT_DATE !== 'undefined' ? CURRENT_DATE.replaceAll('.', '-') : 'report';
+    try {
+      await window.html2pdf().set({ margin:[8,8,8,8], filename:`Gazole_BDO_Dashboard_${date}.pdf`, image:{type:'jpeg',quality:.95}, html2canvas:{scale:1.35,backgroundColor:'#ffffff',useCORS:true,logging:false}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape',compress:true}, pagebreak:{mode:['css','legacy']} }).from(wrapper).save();
+      showToast('Dashboard PDF downloaded.');
+    } catch (error) {
+      console.error('PDF export failed:', error); showToast('PDF download failed. Opening print-to-PDF instead.'); window.print();
+    } finally { wrapper.remove(); }
+  };
+
   window.renderWhatsAppPack = function() {
     const rows=getEnrichedRows(CURRENT_DATE), sum=key=>rows.reduce((n,r)=>n+safeNum(r[key]),0);
     const achieved=sum('todayAch'), target=sum('dailyTarget'), demand=sum('demand'), nmms=sum('nmms');
