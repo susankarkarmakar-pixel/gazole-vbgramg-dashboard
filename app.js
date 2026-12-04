@@ -277,7 +277,7 @@
     const monthStats = monthKeys.map(month => {
       const stats = Object.fromEntries(GP_NAMES.map(gp => [gp, { achieved:0, target:0 }]));
       monthSourceDates.filter(d => fromDisplayDate(d).startsWith(month)).forEach(d => getEnrichedRows(d).forEach(row => { stats[row.gp].achieved += safeNum(row.todayAch); stats[row.gp].target += safeNum(row.dailyTarget); }));
-      return { month, values: Object.fromEntries(GP_NAMES.map(gp => [gp, stats[gp].target ? +(stats[gp].achieved / stats[gp].target * 100).toFixed(1) : 0])) };
+      return { month, values: Object.fromEntries(GP_NAMES.map(gp => [gp, stats[gp].target ? +(stats[gp].achieved / stats[gp].target * 100).toFixed(1) : 0])), details:stats };
     });
     const monthLabel = month => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month:'short', year:'numeric', timeZone:'UTC' });
     const gpFilter = document.getElementById('analyticsGpTrendFilter');
@@ -299,6 +299,10 @@
     if (monthBadge) monthBadge.textContent = `${selectedGPs.length} GPs · ${monthKeys.length} months`;
     const monthHint = document.getElementById('analyticsMonthFilterHint');
     if (monthHint) monthHint.textContent = selectedGPs.length === GP_NAMES.length ? 'Showing all GPs · Select specific GPs for a clearer trend' : `Showing ${selectedGPs.length} selected GP${selectedGPs.length === 1 ? '' : 's'}`;
+    const monthTable = document.getElementById('analyticsMonthDataTable');
+    if (monthTable) {
+      monthTable.innerHTML = `<table class="w-full text-[10px] text-left"><thead class="sticky top-0 bg-slate-100 text-slate-600 uppercase"><tr><th class="px-2 py-2">GP</th><th class="px-2 py-2">Month</th><th class="px-2 py-2 text-right">Target</th><th class="px-2 py-2 text-right">Achieved</th><th class="px-2 py-2 text-right">%</th></tr></thead><tbody class="divide-y divide-slate-100">${selectedGPs.flatMap(gp => monthStats.map(item => { const detail=item.details[gp] || {target:0,achieved:0}; const pct=item.values[gp] || 0; const color=pct>=60?'text-emerald-700':pct>=30?'text-amber-700':'text-rose-700'; return `<tr class="hover:bg-slate-50"><td class="px-2 py-1.5 font-bold text-slate-800">${esc(gp)}</td><td class="px-2 py-1.5 text-slate-500">${esc(monthLabel(item.month))}</td><td class="px-2 py-1.5 text-right tabular-nums">${fmt(detail.target)}</td><td class="px-2 py-1.5 text-right tabular-nums">${fmt(detail.achieved)}</td><td class="px-2 py-1.5 text-right font-extrabold ${color}">${pct.toFixed(1)}%</td></tr>`; })).join('')}</tbody></table>`;
+    }
 
     destroy(analyticsQuadrantChartInst);
     analyticsQuadrantChartInst = new Chart(document.getElementById('analyticsQuadrantChart'), { type:'bubble', data:{datasets:rows.map(row=>({label:row.gp,data:[{x:Math.min(row.dailyPct,100),y:Math.min(row.nmmsPct,100),r:Math.max(5,Math.min(18,Math.sqrt(row.blockedPD||1)/10))}],backgroundColor:getStatusColor(row.dailyPct).bar+'cc',borderColor:getStatusColor(row.dailyPct).bar,borderWidth:1}))}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=rows[c.datasetIndex];return `${r.gp}: ${r.dailyPct}% delivery · ${r.nmmsPct}% attendance · ${fmt(r.blockedPD)} blocked PD`;}}}},scales:{x:{min:0,max:100,title:{display:true,text:'Daily delivery achievement %'}},y:{min:0,max:100,title:{display:true,text:'NMMS attendance %'}}}} });
