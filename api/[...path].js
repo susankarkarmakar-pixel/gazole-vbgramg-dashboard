@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const pbkdf2 = promisify(crypto.pbkdf2);
+const { get, put } = require('@vercel/blob');
 
 const USERNAME = 'BDO.Gazole.Maldah';
 const START_DATE = '2026-12-05';
@@ -22,15 +23,56 @@ function json(res, status, value) {
 function config() {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token || !process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
-    const error = new Error('Server setup is incomplete. Configure Vercel KV/Upstash REST and SESSION_SECRET (32+ characters). APP_INITIAL_PIN is needed only for the first login.');
+  if ((!url || !token) && !process.env.BLOB_READ_WRITE_TOKEN) {
+    const error = new Error('Server setup is incomplete. Configure a private Vercel Blob store or KV/Upstash REST and SESSION_SECRET (32+ characters). APP_INITIAL_PIN is needed only for the first login.');
     error.status = 503;
     throw error;
   }
-  return { url: url.replace(/\/$/, ''), token };
+  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+    const error = new Error('Server setup is incomplete. Configure SESSION_SECRET (32+ characters). APP_INITIAL_PIN is needed only for the first login.');
+    error.status = 503;
+    throw error;
+  }
+  return { url: url ? url.replace(/\/$/, '') : '', token: token || '' };
+}
+const BLOB_STATE_PATH = 'gazole/private/state.json';
+async function blobState() {
+  let result;
+  try { result = await get(BLOB_STATE_PATH, { access: 'private' }); } catch (error) {
+    if (error?.name !== 'BlobNotFoundError') throw error;
+    return {};
+  }
+  if (!result || result.statusCode !== 200) return {};
+  return JSON.parse(await new Response(result.stream).text());
+}
+async function saveBlobState(state) {
+  await put(BLOB_STATE_PATH, JSON.stringify(state), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
 }
 async function redis(command, ...args) {
   const c = config();
+  if (!c.url) {
+    const state = await blobState();
+    const key = String(args[0] || '');
+    if (command === 'GET') return state[key] ?? null;
+    if (command === 'SET') {
+      state[key] = args[1];
+      await saveBlobState(state);
+      return 'OK';
+    }
+    if (command === 'DEL') {
+      const existed = Object.prototype.hasOwnProperty.call(state, key);
+      delete state[key];
+      await saveBlobState(state);
+      return existed ? 1 : 0;
+    }
+    if (command === 'INCR') {
+      state[key] = Number(state[key] || 0) + 1;
+      await saveBlobState(state);
+      return state[key];
+    }
+    if (command === 'EXPIRE') return 1;
+    throw new Error('Unsupported persistent data store command.');
+  }
   const response = await fetch(c.url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
