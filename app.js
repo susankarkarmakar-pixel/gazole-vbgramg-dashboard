@@ -225,8 +225,9 @@
     const datasets = TREND_MODE === 'pd' ? [{ label:'Daily PD achieved', data:dailyPD, borderColor:'#0f172a', backgroundColor:'rgba(15,23,42,.08)', fill:true, tension:.3, borderWidth:2.5 }] : [
       { label:'Demand generated', data:demand, borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,.08)', fill:true, tension:.3, borderWidth:2.5 },
       { label:'NMMS attendance', data:nmms, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.12)', fill:true, tension:.3, borderWidth:2.5 }];
-    blockTrendChartInst = new Chart(ctx,{ type:'line', data:{labels:dates.map(d => d.slice(0,5)),datasets}, options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:11,weight:'600'}}}},scales:{y:{beginAtZero:true,grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}} });
+    const peak = Math.max(1, ...datasets.flatMap(dataset => dataset.data));
+    blockTrendChartInst = new Chart(ctx,{ type:'line', data:{labels:dates.map(d => d.slice(0,5)),datasets:datasets.map(dataset => ({...dataset,pointRadius:dates.length > 14 ? 2 : 3,pointHoverRadius:6,spanGaps:true}))}, options:{responsive:true,maintainAspectRatio:false,resizeDelay:120,interaction:{mode:'index',intersect:false},layout:{padding:{top:4,right:10,bottom:2,left:4}},
+      plugins:{legend:{position:'top',align:'start',labels:{boxWidth:12,padding:16,font:{size:11,weight:'600'}}},tooltip:{padding:10,displayColors:true,callbacks:{title:items=>`Report date: ${items[0]?.label || ''}`,label:item=>` ${item.dataset.label}: ${fmt(item.raw)} persondays`}}},scales:{y:{beginAtZero:true,suggestedMax:Math.ceil(peak*1.12),ticks:{precision:0,maxTicksLimit:7},grid:{color:'#e8eef5'},title:{display:true,text:'Persondays'}},x:{grid:{display:false},ticks:{autoSkip:true,maxTicksLimit:12,maxRotation:0,minRotation:0,padding:8}}}} });
     document.getElementById('trendDaysCount').textContent = dates.length;
   };
 
