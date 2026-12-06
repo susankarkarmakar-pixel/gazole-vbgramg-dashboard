@@ -31,7 +31,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Validate JavaScript
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check mis-json-import.js
+          node --check "api/[...path].js"
 
       - name: Validate JSON data and Vercel config
         run: |
@@ -48,7 +51,9 @@ jobs:
         run: |
           test -s index.html
           test -s app.js
+          test -s mis-json-import.js
           test -s styles.css
+          test -s theme.css
           test -s api/'[...path].js'
           test -d data
 

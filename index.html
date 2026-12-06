@@ -24,6 +24,7 @@
       .print-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; }
     }
   </style>
+  <link rel="stylesheet" href="./theme.css" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -83,7 +84,7 @@
     <!-- NAVIGATION TABS -->
     <div class="bg-slate-950/70 border-t border-slate-800">
       <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex items-center gap-1.5 flex-wrap">
+        <div id="primaryNavigation" class="flex items-center gap-1.5 flex-wrap">
           <button id="tab-overview" onclick="switchTab('overview')" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">1. Executive Overview & GP Matrix</button>
           <button id="tab-analytics" onclick="switchTab('analytics')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">2. Analytics Studio</button>
           <button id="tab-delays" onclick="switchTab('delays')" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">3. Delay Tracker</button>
@@ -118,6 +119,30 @@
 
     <!-- TAB 1: EXECUTIVE OVERVIEW & GP MATRIX -->
     <section id="view-overview" class="space-y-5">
+      <section id="dashboardHero" class="dashboard-hero" aria-label="Selected report overview">
+        <div class="hero-glow hero-glow-one" aria-hidden="true"></div>
+        <div class="hero-glow hero-glow-two" aria-hidden="true"></div>
+        <div class="hero-layout">
+          <div class="hero-copy">
+            <div class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> DAILY MISSION CONTROL <span class="hero-eyebrow-divider">/</span> MALDA, WEST BENGAL</div>
+            <h2 class="hero-title">Gazole block,<br /><span>at a glance.</span></h2>
+            <p class="hero-description">A clear daily view of persondays, attendance and pending work across all 15 Gram Panchayats.</p>
+            <div class="hero-quick-stats">
+              <span><strong id="heroReportCount">17</strong> snapshots in range</span>
+              <i></i>
+              <span><strong>15</strong> Gram Panchayats</span>
+            </div>
+          </div>
+          <div class="hero-snapshot-card">
+            <div class="hero-snapshot-heading"><span>SELECTED SNAPSHOT</span><span id="heroStorageBadge" class="hero-storage-pill">Loading</span></div>
+            <div id="heroReportDate" class="hero-report-date">—</div>
+            <div class="hero-snapshot-caption">Latest available report in this range</div>
+            <div class="hero-progress-heading"><span>Daily target progress</span><strong id="heroProgressLabel">0.0%</strong></div>
+            <div class="hero-progress-track"><span id="heroProgressFill"></span></div>
+            <div class="hero-snapshot-footer"><span>PD achieved / target</span><strong id="heroDailySummary">— / —</strong></div>
+          </div>
+        </div>
+      </section>
       <!-- 5 KPI CARDS -->
       <div id="kpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"></div>
 
@@ -482,7 +507,7 @@
     let drawerPdChartInst = null;
     let drawerNmmsChartInst = null;
 
-    const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+    const fmt = (n) => n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('en-IN');
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -511,6 +536,7 @@
     }
 
     function getStatusColor(pct) {
+      if (pct == null) return { key: 'unknown', bg: 'bg-slate-100 text-slate-600 border-slate-200', bar: '#94a3b8', label: 'Unavailable' };
       if (pct < 30) return { key: 'red', bg: 'bg-rose-100 text-rose-800 border-rose-200', bar: '#ef4444', label: 'Critical' };
       if (pct < 60) return { key: 'amber', bg: 'bg-amber-100 text-amber-800 border-amber-200', bar: '#f59e0b', label: 'Moderate' };
       return { key: 'green', bg: 'bg-emerald-100 text-emerald-800 border-emerald-200', bar: '#10b981', label: 'On Track' };
@@ -576,14 +602,14 @@
 
     function renderRedFlags(rows) {
       const chips = [];
-      const sortedLag = rows.slice().sort((a, b) => a.pct7d - b.pct7d).slice(0, 3);
+      const sortedLag = rows.filter(r => r.pct7d != null).slice().sort((a, b) => a.pct7d - b.pct7d).slice(0, 3);
       sortedLag.forEach(r => chips.push({ gp: r.gp, cls: 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100', text: `Lowest PD: ${r.gp} (${r.pct7d}%)` }));
       rows.filter(r => r.pbaRunning === 0).forEach(r => chips.push({ gp: r.gp, cls: 'bg-red-100 text-red-900 border-red-300 hover:bg-red-200', text: `Zero PBA Running: ${r.gp}` }));
-      const maxASTS = rows.slice().sort((a, b) => b.astsPending - a.astsPending)[0];
+      const maxASTS = rows.filter(r => r.astsPending != null).slice().sort((a, b) => b.astsPending - a.astsPending)[0];
       if (maxASTS && maxASTS.astsPending > 0) chips.push({ gp: maxASTS.gp, cls: 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100', text: `Max AS/TS Stuck: ${maxASTS.gp} (${maxASTS.astsPending} works / ${fmt(maxASTS.astsEstPD)} PD)` });
-      const maxSec = rows.slice().sort((a, b) => b.securePending - a.securePending)[0];
+      const maxSec = rows.filter(r => r.securePending != null).slice().sort((a, b) => b.securePending - a.securePending)[0];
       if (maxSec && maxSec.securePending > 0) chips.push({ gp: maxSec.gp, cls: 'bg-orange-50 text-orange-900 border-orange-300 hover:bg-orange-100', text: `Max SECURE Pending: ${maxSec.gp} (${maxSec.securePending} schemes)` });
-      rows.filter(r => r.demand > 0 && r.nmms > r.demand).forEach(r => chips.push({ gp: r.gp, cls: 'bg-purple-50 text-purple-900 border-purple-300 hover:bg-purple-100', text: `Data Anomaly: ${r.gp} (NMMS ${r.nmms} > Demand ${r.demand})` }));
+      rows.filter(r => r.demand != null && r.nmms != null && r.demand > 0 && r.nmms > r.demand).forEach(r => chips.push({ gp: r.gp, cls: 'bg-purple-50 text-purple-900 border-purple-300 hover:bg-purple-100', text: `Data Anomaly: ${r.gp} (NMMS ${r.nmms} > Demand ${r.demand})` }));
 
       document.getElementById('redFlagChips').innerHTML = chips.map(c =>
         `<button onclick="openDrawer('${c.gp}')" class="px-3 py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${c.cls}">${c.text}</button>`
@@ -613,7 +639,7 @@
           onClick: (_, els) => { if (els.length) openDrawer(sorted[els[0].index].gp); },
           plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (c) => ` ${c.raw}% (${fmt(sorted[c.dataIndex].todayAch)} / ${fmt(sorted[c.dataIndex].dailyTarget)} PD)` } }
+            tooltip: { callbacks: { label: (c) => c.raw == null ? ' Achievement unavailable' : ` ${c.raw}% (${fmt(sorted[c.dataIndex].todayAch)} / ${fmt(sorted[c.dataIndex].dailyTarget)} PD)` } }
           },
           scales: {
             x: { max: 100, grid: { color: '#f1f5f9' }, ticks: { callback: v => v + '%', font: { size: 11 } } },
@@ -836,20 +862,22 @@
       const r = rows.find(x => x.gp === gpName);
       if (!r) return;
       const st = getStatusColor(r.pct7d);
+      const pctText = r.pct7d == null ? '—' : `${r.pct7d}%`;
+      const nmmsRateText = r.nmmsPct == null ? '—' : `${r.nmmsPct}%`;
 
       document.getElementById('drawerGpName').textContent = `${r.gp} GP`;
       const pill = document.getElementById('drawerStatusPill');
-      pill.textContent = `${r.pct7d}% · ${st.label}`;
+      pill.textContent = `${pctText} · ${st.label}`;
       pill.className = `px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.bg}`;
       document.getElementById('drawerDate').textContent = CURRENT_DATE;
 
       document.getElementById('drawerMiniKpis').innerHTML = [
         { k: 'PD Achieved', v: fmt(r.pdAchieved), s: `Target: ${fmt(r.target7d)}` },
         { k: "Today's PD", v: fmt(r.todayAch), s: `Daily Target: ${fmt(r.dailyTarget)}` },
-        { k: 'NMMS Attendance', v: `${fmt(r.nmms)} (${r.nmmsPct}%)`, s: `Demand: ${fmt(r.demand)}` },
-        { k: 'PBA Running', v: `${r.pbaRunning} / ${r.pbaApproved}`, s: `Ongoing: ${r.pbaOngoing}` },
-        { k: 'AS/TS Stuck', v: `${r.astsPending} Works`, s: `${fmt(r.astsEstPD)} Est. PD` },
-        { k: 'Under SECURE', v: `${r.securePending} Works`, s: `${fmt(r.secureEstPD)} Est. PD` }
+        { k: 'NMMS Attendance', v: `${fmt(r.nmms)} (${nmmsRateText})`, s: `Demand: ${fmt(r.demand)}` },
+        { k: 'PBA Running', v: `${fmt(r.pbaRunning)} / ${fmt(r.pbaApproved)}`, s: `Ongoing: ${fmt(r.pbaOngoing)}` },
+        { k: 'AS/TS Stuck', v: `${fmt(r.astsPending)} Works`, s: `${fmt(r.astsEstPD)} Est. PD` },
+        { k: 'Under SECURE', v: `${fmt(r.securePending)} Works`, s: `${fmt(r.secureEstPD)} Est. PD` }
       ].map(m => `
         <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
           <div class="text-[10px] font-bold uppercase text-slate-500">${m.k}</div>
@@ -858,8 +886,8 @@
         </div>`).join('');
 
       const dates = APP_DATA.dates;
-      const pdSeries = dates.map(d => (APP_DATA.byDate[d].find(x => x.gp === gpName) || {}).pdAchieved || 0);
-      const nmmsSeries = dates.map(d => (APP_DATA.byDate[d].find(x => x.gp === gpName) || {}).nmms || 0);
+      const pdSeries = dates.map(d => {const value=(APP_DATA.byDate[d].find(x => x.gp === gpName) || {}).pdAchieved;return value==null?null:value;});
+      const nmmsSeries = dates.map(d => {const value=(APP_DATA.byDate[d].find(x => x.gp === gpName) || {}).nmms;return value==null?null:value;});
 
       if (drawerPdChartInst) drawerPdChartInst.destroy();
       drawerPdChartInst = new Chart(document.getElementById('drawerPdChart').getContext('2d'), {
@@ -877,13 +905,13 @@
 
       document.getElementById('drawerPipeline').innerHTML = `
         <div class="flex justify-between"><span>PBA PD Generated / Non-PBA PD:</span><b>${fmt(r.pdPBA)} / ${fmt(r.pdNonPBA)}</b></div>
-        <div class="flex justify-between"><span>All Ongoing Works (Started):</span><b>${r.allOngoing} (Earthen: ${r.earthOngoing})</b></div>
-        <div class="flex justify-between"><span>AS/TS Received Not Started:</span><b class="text-rose-700">${r.astsPending} (${fmt(r.astsEstPD)} PD)</b></div>
-        <div class="flex justify-between"><span>Under SECURE / Estimate:</span><b class="text-amber-700">${r.securePending} (${fmt(r.secureEstPD)} PD)</b></div>
-        <div class="flex justify-between"><span>Sent for SAAP:</span><b>${r.saapCount} (${fmt(r.saapEstPD)} PD)</b></div>
+        <div class="flex justify-between"><span>All Ongoing Works (Started):</span><b>${fmt(r.allOngoing)} (Earthen: ${fmt(r.earthOngoing)})</b></div>
+        <div class="flex justify-between"><span>AS/TS Received Not Started:</span><b class="text-rose-700">${fmt(r.astsPending)} (${fmt(r.astsEstPD)} PD)</b></div>
+        <div class="flex justify-between"><span>Under SECURE / Estimate:</span><b class="text-amber-700">${fmt(r.securePending)} (${fmt(r.secureEstPD)} PD)</b></div>
+        <div class="flex justify-between"><span>Sent for SAAP:</span><b>${fmt(r.saapCount)} (${fmt(r.saapEstPD)} PD)</b></div>
       `;
 
-      const reminder = `*GAZOLE BLOCK — VB-G RAM G REVIEW (${CURRENT_DATE})*\nTo: Pradhan / Nirman Sahayak / EA, *${r.gp} GP*\n\n• Daily PD Achievement: *${r.dailyPct}%* (${fmt(r.todayAch)} / ${fmt(r.dailyTarget)})\n• Today's PD: *${fmt(r.todayAch)}* vs Daily Target ${fmt(r.dailyTarget)}\n• NMMS Attendance: *${fmt(r.nmms)} / ${fmt(r.demand)}* (${r.nmmsPct}%)\n• Running PBA Workers: *${r.pbaRunning}*\n• AS/TS Pending (Not Started): *${r.astsPending} schemes* (${fmt(r.astsEstPD)} PD)\n• Pending under SECURE: *${r.securePending} schemes*\n\nPlease expedite work start on sanctioned schemes and ensure 100% NMMS capture by 11:00 AM tomorrow.\n— *BDO Office, Gazole*`;
+      const reminder = `*GAZOLE BLOCK — VB-G RAM G REVIEW (${CURRENT_DATE})*\nTo: Pradhan / Nirman Sahayak / EA, *${r.gp} GP*\n\n• Daily PD Achievement: *${pctText}* (${fmt(r.todayAch)} / ${fmt(r.dailyTarget)})\n• Today's PD: *${fmt(r.todayAch)}* vs Daily Target ${fmt(r.dailyTarget)}\n• NMMS Attendance: *${fmt(r.nmms)} / ${fmt(r.demand)}* (${nmmsRateText})\n• Running PBA Workers: *${fmt(r.pbaRunning)}*\n• AS/TS Pending (Not Started): *${fmt(r.astsPending)} schemes* (${fmt(r.astsEstPD)} PD)\n• Pending under SECURE: *${fmt(r.securePending)} schemes*\n\nPlease expedite work start on sanctioned schemes and ensure 100% NMMS capture by 11:00 AM tomorrow.\n— *BDO Office, Gazole*`;
       document.getElementById('drawerReminderText').value = reminder;
 
       document.getElementById('gpDrawer').classList.remove('hidden');
@@ -1135,6 +1163,7 @@
 
     // Dashboard initialization is handled by app.js after secure API controls are installed.
   </script>
+  <script src="./mis-json-import.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

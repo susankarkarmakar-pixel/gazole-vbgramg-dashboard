@@ -8,11 +8,11 @@ Daily monitoring dashboard for Gazole Development Block, Malda, West Bengal. New
 - Restores 17 historical daily snapshots, six official MIS source links, and a 57-scheme pending snapshot as on 02.12.2026. The live server reports overlay the archive for matching dates when storage is configured; the archive still displays if the API/storage is unavailable.
 - Shows an **Admin Login** option in the top-right corner. Only the authenticated admin can enter/import reports, change per-GP targets, or update the PIN; public visitors can view, print, and export reports.
 - Starts every GP with a **500 PD/day** target. The signed-in user can change targets by GP in the dashboard.
-- Supports direct daily data entry and `.xlsx`, `.xls`, `.csv`, or Extension `.json` import. Download the dashboard's Excel template to see the supported columns.
-- Includes a Manifest V3 Chrome Extension in `chrome-extension/` for collecting the visible official NMMS table from an authorized Chrome session. The extension exports GP-wise works, muster rolls, persondays, and visible muster-roll links as JSON; the dashboard accepts that JSON from the daily entry importer.
+- Supports direct daily data entry and `.xlsx`, `.xls`, or `.csv` import. A separate reviewed JSON import flow accepts the Gazole Chrome MIS collector output; generic spreadsheet import cannot bypass its review gates. Download the dashboard's Excel template to see the supported columns.
+- Includes a Manifest V3 Chrome Extension in `chrome-extension/` for collecting the visible official NMMS table from an authorized Chrome session. The extension exports GP-wise works, muster rolls, persondays, and visible muster-roll links as JSON; review and map the daily file in the dashboard before applying figures.
 - Stores PIN hashes, sessions, targets, and reports in Vercel KV/Upstash Redis or a private Vercel Blob store—not in the GitHub repository. PINs are hashed with PBKDF2, login attempts are rate-limited, and the session cookie is HttpOnly, Secure, SameSite=Strict.
 
-The six restored source links open the official VB-G RAM G MIS portal at `vbgramgrep.dord.gov.in`. The MIS Sources tab now checks each configured official URL server-side and labels it as reachable, login-required, unavailable, or timed out. This is a connectivity/manifest check only: the dashboard does **not** automatically sign in to, bypass encrypted payloads, scrape, or synchronize protected government reports. Authorized staff must open the portal in an approved session and enter figures manually or upload an official spreadsheet after signing in.
+The six restored source links open the official VB-G RAM G MIS portal at `vbgramgrep.dord.gov.in`. The MIS Sources tab checks each configured official URL server-side and labels it as reachable, login-required, unavailable, or timed out. This is a connectivity/manifest check only: the dashboard does **not** automatically sign in to, bypass encrypted payloads, scrape, or synchronize protected government reports. Authorized staff must collect the daily MIS JSON in an approved session and upload it after signing in, or enter figures manually/upload an official spreadsheet.
 
 Historical data and references are stored in `data/archive_report.json`, `data/portal_sources.json`, and `data/pending_schemes.json`. These are static, read-only repository files recovered from original commit `46ee07e`; they do not contain the admin PIN. Live report edits remain in KV/Upstash and are not committed to GitHub.
 
@@ -47,14 +47,17 @@ The workflow uses Vercel's prebuilt deployment flow and does not copy `.env` val
 ## Daily use
 
 1. Select a start and end date in the dashboard date-range controls. Public viewing starts at 07.11.2026. New report entries start at 05.12.2026, and future-dated reports cannot be saved.
-2. Choose **Enter Daily Data** and enter one row for each of the 15 GPs, or download the Excel template, fill it in, and import it. Review imported rows before saving.
-3. Use **GP Targets** to update one or more per-GP daily targets. The default is 500 per GP per day.
-4. Use **Export Excel (.xlsx)** to export a selected-day sheet and a range sheet. Print/PDF and WhatsApp brief use the selected reporting day.
-5. **SECURE / SAAP Details** edits the SECURE, AS/TS, and SAAP figures for the displayed day. All edits require an authenticated session.
+2. Choose **Enter Daily Data**. Enter figures directly, or download/fill the Excel template and import it. Review every imported row before saving.
+3. To use the Chrome collector, choose **Upload MIS collector JSON** and select its daily `.json` file. The browser checks schema version and requires exactly one recognized row for each of the 15 GPs, then shows each source's success/failure status, collection time, metric labels, and coverage. Select the report date yourself and confirm it; if the file contains a report date, it must match the selected date.
+4. Map only numeric, human-readable source metrics whose meanings have been checked against the official MIS report. Mapping starts at **Do not import**; metrics with generic `column_N` headers cannot be mapped. The dashboard does not guess that a source metric means PD, attendance, or a work count. Review the 15-GP mapped-value preview, confirm the mappings, apply them to the entry table, inspect the resulting rows, and then click **Save daily report**. The JSON file alone never saves a report.
+5. Values missing for a mapped metric remain unavailable (`—`) on a new report; failed sources are not treated as zero. When updating an existing date, values not supplied by the current upload are preserved. Available totals identify their GP coverage, and the dashboard displays collector time, confirmed mappings, and failed sources as provenance. Raw JSON, portal URLs, and collector links are not sent to the report API or stored as report data. Optional mapping preferences are kept only in that browser's local storage.
+6. Use **GP Targets** to update one or more per-GP daily targets. The default is 500 per GP per day.
+7. Use **Export Excel (.xlsx)** to export a selected-day sheet and a range sheet. Print/PDF and WhatsApp brief use the selected reporting day.
+8. **SECURE / SAAP Details** edits the SECURE, AS/TS, and SAAP figures for the displayed day. All edits require an authenticated session.
 
 ## Spreadsheet columns
 
-The first worksheet should contain a GP column (`Gram Panchayat` or `GP`) and any supported fields: `PD today`, `Cumulative PD`, `PD from PBA`, `PBA running`, `PD demand`, `NMMS attendance`, `AS/TS pending`, `AS/TS estimated PD`, `SECURE pending`, `SECURE estimated PD`, `Sent for SAAP`, and `SAAP estimated PD`. Unrecognized GP names are skipped; all 15 GP rows must be reviewed and saved as one daily report.
+The first worksheet should contain a GP column (`Gram Panchayat` or `GP`) and any supported fields: `PD today`, `Cumulative PD`, `PD from PBA`, `PBA running`, `PD demand`, `NMMS attendance`, `NMMS works`, `Muster rolls`, `AS/TS pending`, `AS/TS estimated PD`, `SECURE pending`, `SECURE estimated PD`, `Sent for SAAP`, and `SAAP estimated PD`. Unrecognized GP names are skipped; all 15 GP rows must be reviewed and saved as one daily report.
 
 ## Repository and secret hygiene
 

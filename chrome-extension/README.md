@@ -8,12 +8,12 @@ This Manifest V3 extension reads the currently visible GP-wise table from an off
 2. Enable **Developer mode**.
 3. Select **Load unpacked**.
 4. Choose this `chrome-extension` folder.
-5. Open the official NMMS Daily Attendance report in the same Chrome profile.
+5. Open the official NMMS Daily Attendance report in the same Chrome profile and confirm the visible table contains all 15 Gazole GP rows. A partial table is intentionally rejected by the dashboard.
 6. Open the extension, click **Collect current table**, then **Download JSON**.
 
 ## Import into the dashboard
 
-Sign in to the dashboard, choose **Enter Daily Data**, select the report date, and use **Import Excel / CSV / MIS JSON**. Review the 15 GP rows before saving. JSON collection maps `persondays` to NMMS attendance and preserves `works`, `musterRolls`, and `musterRollLinks` in the saved report row.
+Sign in to the dashboard, choose **Enter Daily Data**, select the report date, and use **Upload MIS collector JSON**. Review and manually map each labeled metric before applying it; the dashboard does not assume that persondays or works correspond to a dashboard field. Confirm the report date, inspect all 15 GP values, then save separately. Raw JSON and muster-roll links are not uploaded to the dashboard API or stored as report data.
 
 ## Limits
 

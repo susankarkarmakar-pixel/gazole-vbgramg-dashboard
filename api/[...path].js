@@ -10,6 +10,7 @@ const START_DATE = '2026-12-05';
 const ARCHIVE_START_DATE = '2026-11-07';
 const GP_NAMES = ['ALAL','BABUPUR','BAIRGACHHI-I','BAIRGACHHI-II','CHAKNAGAR','DEOTALA','GAZOLE-I','GAZOLE-II','KARKACH','MAJHRA','PANDUA','RANIGANJ-I','RANIGANJ-II','SAHAJADPUR','SALAIDANGA'];
 const REPORT_FIELDS = ['todayAch','pdAchieved','pdPBA','schemesNonPBA','pbaRunning','demand','nmms','nmmsWorks','nmmsMusterRolls','projPD','pbaApproved','pbaOngoing','allOngoing','earthOngoing','earthEstPD','astsPending','astsEstPD','securePending','secureEstPD','saapCount','saapEstPD'];
+const MIS_SOURCE_KEYS = new Set(['nmms_attendance','daily_running_works','all_pd_achieved','pba_pd_achieved','daily_worker_pba','all_ongoing_works']);
 const PBKDF2_ITERATIONS = 310000;
 
 function json(res, status, value) {
@@ -167,6 +168,28 @@ function validDate(date) {
   const d = new Date(`${date}T00:00:00Z`);
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === date;
 }
+function validateProvenance(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || input.kind !== 'mis-collector-json-v1') return null;
+  const collectedAt = input.collectedAt == null ? null : (typeof input.collectedAt === 'string' && input.collectedAt.length <= 64 && Number.isFinite(Date.parse(input.collectedAt)) ? input.collectedAt : undefined);
+  if (collectedAt === undefined) return null;
+  const cleanKeys = value => {
+    if (!Array.isArray(value) || value.length > MIS_SOURCE_KEYS.size) return null;
+    const keys = [...new Set(value)];
+    return keys.length === value.length && keys.every(key => MIS_SOURCE_KEYS.has(key)) ? keys : null;
+  };
+  const sources = cleanKeys(input.sources), failedSources = cleanKeys(input.failedSources);
+  if (!sources || !failedSources || sources.some(key => failedSources.includes(key))) return null;
+  if (!input.fields || typeof input.fields !== 'object' || Array.isArray(input.fields)) return null;
+  const fields = {};
+  for (const [field, detail] of Object.entries(input.fields)) {
+    if (!REPORT_FIELDS.includes(field) || !detail || typeof detail !== 'object' || Array.isArray(detail) || !MIS_SOURCE_KEYS.has(detail.source)) return null;
+    const fieldCollectedAt=detail.collectedAt==null?null:(typeof detail.collectedAt==='string'&&detail.collectedAt.length<=64&&Number.isFinite(Date.parse(detail.collectedAt))?detail.collectedAt:undefined);
+    if(fieldCollectedAt===undefined||typeof detail.metric !== 'string' || detail.metric.length < 1 || detail.metric.length > 120 || /https?:\/\//i.test(detail.metric)) return null;
+    if (typeof detail.label !== 'string' || detail.label.length < 1 || detail.label.length > 120 || /https?:\/\//i.test(detail.label)) return null;
+    fields[field] = { source: detail.source, metric: detail.metric, label: detail.label, collectedAt:fieldCollectedAt };
+  }
+  return { kind: 'mis-collector-json-v1', collectedAt, sources, failedSources, fields };
+}
 function validateRows(rows) {
   if (!Array.isArray(rows) || rows.length !== GP_NAMES.length) return null;
   const byGP = new Map();
@@ -174,11 +197,17 @@ function validateRows(rows) {
     if (!input || !GP_NAMES.includes(input.gp) || byGP.has(input.gp)) return null;
     const row = { gp: input.gp };
     for (const key of REPORT_FIELDS) {
-      const value = Number(input[key] ?? 0);
+      if (input[key] == null) { row[key] = null; continue; }
+      const value = Number(input[key]);
       if (!Number.isFinite(value) || value < 0 || value > 1000000000) return null;
       row[key] = Math.floor(value);
     }
-    row.musterRollLinks = Array.isArray(input.musterRollLinks) ? input.musterRollLinks.filter(value => /^https:\/\/vbgramgrep\.dord\.gov\.in\//i.test(String(value))).slice(0, 200) : [];
+    row.musterRollLinks = Array.isArray(input.musterRollLinks) ? [...new Set(input.musterRollLinks.filter(value => /^https:\/\/vbgramgrep\.dord\.gov\.in\//i.test(String(value))).map(String))].slice(0, 200) : [];
+    if (input.provenance != null) {
+      const provenance = validateProvenance(input.provenance);
+      if (!provenance) return null;
+      row.provenance = provenance;
+    }
     byGP.set(input.gp, row);
   }
   if (GP_NAMES.some(gp => !byGP.has(gp))) return null;
